@@ -34,6 +34,7 @@ public:
 	void log(const LogEvent& logEvent) override;
 
 private:
+	std::string _filename;
 	std::ofstream _stream;
 	bool _immediate;
 };

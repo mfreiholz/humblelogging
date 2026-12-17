@@ -216,12 +216,13 @@ TEST(Factory, NewLoggerGetsRegisteredAppenders)
 
 #ifndef _WIN32
 // Simulates a full disk with a file size limit and removes the limit again.
+template<typename AppenderType>
 static void testRecoversAfterWriteError(bool immediate)
 {
 	const auto path = std::filesystem::temp_directory_path() / ("humblelogging_recover_" + std::to_string(getpid()) + ".log");
 	std::filesystem::remove(path);
 	{
-		RollingFileAppender appender(path.string(), immediate);
+		AppenderType appender(path.string(), immediate);
 		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
 		const LogEvent during("test", LogLevel::Info, std::string(100, 'x'), 1, "file", "func");
 		const LogEvent after("test", LogLevel::Info, "after", 1, "file", "func");
@@ -251,12 +252,22 @@ static void testRecoversAfterWriteError(bool immediate)
 
 TEST(RollingFileAppender, RecoversAfterWriteError)
 {
-	testRecoversAfterWriteError(false);
+	testRecoversAfterWriteError<RollingFileAppender>(false);
 }
 
 TEST(RollingFileAppender, RecoversAfterWriteErrorImmediate)
 {
-	testRecoversAfterWriteError(true);
+	testRecoversAfterWriteError<RollingFileAppender>(true);
+}
+
+TEST(FileAppender, RecoversAfterWriteError)
+{
+	testRecoversAfterWriteError<FileAppender>(false);
+}
+
+TEST(FileAppender, RecoversAfterWriteErrorImmediate)
+{
+	testRecoversAfterWriteError<FileAppender>(true);
 }
 #endif
 

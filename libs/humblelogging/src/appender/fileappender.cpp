@@ -5,10 +5,11 @@ HL_NAMESPACE_BEGIN
 
 FileAppender::FileAppender(const std::string& filename, bool immediate)
 	: Appender()
+	, _filename(filename)
 	, _stream()
 	, _immediate(immediate)
 {
-	_stream.open(filename.c_str(), std::ios::out | std::ios::app);
+	_stream.open(_filename.c_str(), std::ios::out | std::ios::app);
 }
 
 FileAppender::~FileAppender()
@@ -23,6 +24,16 @@ FileAppender::~FileAppender()
 void FileAppender::log(const LogEvent& logEvent)
 {
 	std::lock_guard lock(Appender::_mutex);
+
+	// A failed open or write (e.g. disk full) leaves the stream in an error state.
+	// Reopen the file to continue as soon as writing is possible again.
+	if (!_stream.good())
+	{
+		_stream.close();
+		_stream.clear();
+		_stream.open(_filename.c_str(), std::ios::out | std::ios::app);
+	}
+
 	if (_stream.is_open())
 	{
 		_stream << _formatter->format(logEvent);
