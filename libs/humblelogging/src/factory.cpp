@@ -33,7 +33,10 @@ void Factory::setConfiguration(std::unique_ptr<Configuration> config)
 
 	std::lock_guard lock(_mutex);
 	_config = std::move(config);
-	configure();
+	for (const auto& logger : _loggers)
+	{
+		logger->setLogLevel(_config->getLogLevel(logger.get()));
+	}
 }
 
 void Factory::setDefaultFormatter(std::unique_ptr<Formatter> formatter)
@@ -42,6 +45,10 @@ void Factory::setDefaultFormatter(std::unique_ptr<Formatter> formatter)
 
 	std::lock_guard lock(_mutex);
 	_defaultFormatter = std::move(formatter);
+	for (const auto& appender : _appenders)
+	{
+		appender->setDefaultFormatter(_defaultFormatter->clone());
+	}
 }
 
 void Factory::registerAppender(std::shared_ptr<Appender> appender)
@@ -49,8 +56,15 @@ void Factory::registerAppender(std::shared_ptr<Appender> appender)
 	assert(appender);
 
 	std::lock_guard lock(_mutex);
+	appender->setDefaultFormatter(_defaultFormatter->clone());
 	_appenders.push_back(appender);
-	configure();
+	for (const auto& logger : _loggers)
+	{
+		if (!logger->hasAppender(appender))
+		{
+			logger->addAppender(appender);
+		}
+	}
 }
 
 std::shared_ptr<Logger> Factory::getLogger(const std::string& name)
@@ -71,14 +85,19 @@ std::shared_ptr<Logger> Factory::getLogger(const std::string& name)
 	{
 		l = std::make_shared<Logger>(name);
 		l->setLogLevel(_config->getLogLevel(l.get(), NULL));
+		for (const auto& appender : _appenders)
+		{
+			if (!l->hasAppender(appender))
+			{
+				l->addAppender(appender);
+			}
+		}
 		_loggers.push_back(l);
 
 		char* tmp = new char[name.length() + 1];
 		strcpy(tmp, name.c_str());
 		_loggersTree.insert(tmp, l);
 		delete[] tmp;
-
-		configure();
 	}
 	return l;
 }
@@ -92,33 +111,6 @@ std::list<std::shared_ptr<Logger>> Factory::getLoggers() const
 std::string Factory::getVersion() const
 {
 	return std::string(HL_VERSION);
-}
-
-void Factory::configure()
-{
-	assert(_config);
-
-	for (auto i = _loggers.begin(); i != _loggers.end(); ++i)
-	{
-		const auto logger = *i;
-
-		// Setup log-level for `logger`.
-		const int level = _config->getLogLevel(logger.get(), NULL);
-		logger->setLogLevel(level);
-
-		// Setup appenders for `logger`.
-		for (auto a = _appenders.begin(); a != _appenders.end(); ++a)
-		{
-			const auto appender = *a;
-			appender->setFormatter(_defaultFormatter->clone());
-
-			// Add Appender to logger.
-			if (!logger->hasAppender(appender))
-			{
-				logger->addAppender(appender);
-			}
-		}
-	}
 }
 
 HL_NAMESPACE_END

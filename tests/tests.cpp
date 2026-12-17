@@ -1,6 +1,14 @@
 #include "humblelogging/humblelogging.h"
 #include "humblelogging/util/patternconfigregistry.h"
 #include "gtest/gtest.h"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#ifndef _WIN32
+#include <csignal>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
 using namespace humble::logging;
 
 TEST(Util, func_strfmt)
@@ -45,6 +53,47 @@ TEST(Util, PatternConfigRegistryTest)
 	ASSERT_EQ(reg.getLogLevel("three.four.five.any"), LogLevel::Fatal);
 }
 
+TEST(Util, PatternConfigRegistryIgnoresSiblings)
+{
+	PatternConfigRegistry reg;
+	reg.loadFromString(
+		"logger.level(*)=info\n"
+		"logger.level(core.b*)=error\n");
+	ASSERT_EQ(reg.getLogLevel("core.a"), LogLevel::Info);
+	ASSERT_EQ(reg.getLogLevel("core.b"), LogLevel::Error);
+	ASSERT_EQ(reg.getLogLevel("core.b.sub"), LogLevel::Error);
+	ASSERT_EQ(reg.getLogLevel("core.c"), LogLevel::Info);
+}
+
+TEST(Util, PatternConfigRegistryIgnoresMissingPattern)
+{
+	PatternConfigRegistry reg;
+	reg.loadFromString(
+		"logger.level(*)=warn\n"
+		"logger.level=info\n"
+		"logger.level()=info\n"
+		"logger.level(one)=debug\n");
+	ASSERT_EQ(reg.getLogLevel("any"), LogLevel::Warn);
+	ASSERT_EQ(reg.getLogLevel("one"), LogLevel::Debug);
+}
+
+TEST(Util, PatternConfigRegistryLongLine)
+{
+	PatternConfigRegistry reg;
+	reg.loadFromString("# " + std::string(5000, 'x') + "\nlogger.level(*)=info");
+	ASSERT_EQ(reg.getLogLevel("any"), LogLevel::Info);
+}
+
+TEST(Util, PatternConfigRegistryLevelSpacesAndCase)
+{
+	PatternConfigRegistry reg;
+	reg.loadFromString(
+		"logger.level(*) = info\r\n"
+		"logger.level(one) =\tDEBUG \r\n");
+	ASSERT_EQ(reg.getLogLevel("any"), LogLevel::Info);
+	ASSERT_EQ(reg.getLogLevel("one"), LogLevel::Debug);
+}
+
 TEST(Configuration, CommonConfigurationTest)
 {
 	auto config = std::make_unique<Configuration>();
@@ -71,6 +120,168 @@ TEST(Log, WouldLog)
 	ASSERT_TRUE(myLogger->wouldLog(LogLevel::Info));
 	ASSERT_FALSE(myLogger->wouldLog(LogLevel::Debug));
 	ASSERT_FALSE(myLogger->wouldLog(LogLevel::Trace));
+
+	// The macros must work with the type returned by `getLogger()`.
+	ASSERT_TRUE(HL_IF_FATAL(myLogger));
+	ASSERT_TRUE(HL_IF_ERROR(myLogger));
+	ASSERT_TRUE(HL_IF_WARN(myLogger));
+	ASSERT_TRUE(HL_IF_INFO(myLogger));
+	ASSERT_FALSE(HL_IF_DEBUG(myLogger));
+	ASSERT_FALSE(HL_IF_TRACE(myLogger));
+}
+
+// Remembers the last formatted message.
+class CaptureAppender : public Appender
+{
+public:
+	void log(const LogEvent& logEvent) override
+	{
+		std::lock_guard lock(_mutex);
+		last = _formatter->format(logEvent);
+	}
+	std::string last;
+};
+
+TEST(Factory, KeepsCustomFormatter)
+{
+	auto& fac = Factory::getInstance();
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::All));
+	auto l = fac.getLogger("KeepsCustomFormatter");
+
+	// One formatter set before registration, the other one after it.
+	auto before = std::make_shared<CaptureAppender>();
+	before->setFormatter(std::make_unique<PatternFormatter>("before %m"));
+	fac.registerAppender(before);
+	auto after = std::make_shared<CaptureAppender>();
+	fac.registerAppender(after);
+	after->setFormatter(std::make_unique<PatternFormatter>("after %m"));
+
+	fac.getLogger("KeepsCustomFormatter.other");
+	fac.setDefaultFormatter(std::make_unique<SimpleFormatter>());
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::All));
+
+	HL_INFO(l, "x");
+	ASSERT_EQ(before->last, "before x");
+	ASSERT_EQ(after->last, "after x");
+}
+
+TEST(Factory, DefaultFormatterUpdatesRegisteredAppenders)
+{
+	auto& fac = Factory::getInstance();
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::All));
+	auto l = fac.getLogger("DefaultFormatter");
+	auto appender = std::make_shared<CaptureAppender>();
+	fac.registerAppender(appender);
+
+	fac.setDefaultFormatter(std::make_unique<PatternFormatter>("one %m"));
+	HL_INFO(l, "x");
+	ASSERT_EQ(appender->last, "one x");
+
+	fac.setDefaultFormatter(std::make_unique<PatternFormatter>("two %m"));
+	HL_INFO(l, "x");
+	ASSERT_EQ(appender->last, "two x");
+
+	fac.setDefaultFormatter(std::make_unique<SimpleFormatter>());
+}
+
+TEST(Factory, KeepsManualLogLevel)
+{
+	auto& fac = Factory::getInstance();
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::Info));
+	auto l = fac.getLogger("KeepsManualLogLevel");
+	ASSERT_EQ(l->getLogLevel(), LogLevel::Info);
+
+	l->setLogLevel(LogLevel::Error);
+	fac.getLogger("KeepsManualLogLevel.other");
+	fac.registerAppender(std::make_shared<NullAppender>());
+	ASSERT_EQ(l->getLogLevel(), LogLevel::Error);
+
+	// A new configuration applies to all loggers.
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::Warn));
+	ASSERT_EQ(l->getLogLevel(), LogLevel::Warn);
+}
+
+TEST(Factory, NewLoggerGetsRegisteredAppenders)
+{
+	auto& fac = Factory::getInstance();
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::All));
+	auto appender = std::make_shared<CaptureAppender>();
+	fac.registerAppender(appender);
+
+	auto l = fac.getLogger("NewLoggerGetsRegisteredAppenders");
+	ASSERT_TRUE(l->hasAppender(appender));
+	HL_INFO(l, "x");
+	ASSERT_NE(appender->last.find("x"), std::string::npos);
+}
+
+#ifndef _WIN32
+// Simulates a full disk with a file size limit and removes the limit again.
+static void testRecoversAfterWriteError(bool immediate)
+{
+	const auto path = std::filesystem::temp_directory_path() / ("humblelogging_recover_" + std::to_string(getpid()) + ".log");
+	std::filesystem::remove(path);
+	{
+		RollingFileAppender appender(path.string(), immediate);
+		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
+		const LogEvent during("test", LogLevel::Info, std::string(100, 'x'), 1, "file", "func");
+		const LogEvent after("test", LogLevel::Info, "after", 1, "file", "func");
+
+		rlimit oldLimit;
+		ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &oldLimit), 0);
+		const auto oldHandler = std::signal(SIGXFSZ, SIG_IGN);
+		rlimit limit = oldLimit;
+		limit.rlim_cur = 1000;
+		const int limited = setrlimit(RLIMIT_FSIZE, &limit);
+		// More than any stream buffer, to fail without `immediate` as well.
+		for (int i = 0; i < 1000; ++i)
+			appender.log(during);
+		const int restored = setrlimit(RLIMIT_FSIZE, &oldLimit);
+		std::signal(SIGXFSZ, oldHandler);
+		ASSERT_EQ(limited, 0);
+		ASSERT_EQ(restored, 0);
+		ASSERT_LE(std::filesystem::file_size(path), 1000u);
+
+		appender.log(after);
+	}
+	std::stringstream content;
+	content << std::ifstream(path).rdbuf();
+	std::filesystem::remove(path);
+	ASSERT_NE(content.str().find("after\n"), std::string::npos);
+}
+
+TEST(RollingFileAppender, RecoversAfterWriteError)
+{
+	testRecoversAfterWriteError(false);
+}
+
+TEST(RollingFileAppender, RecoversAfterWriteErrorImmediate)
+{
+	testRecoversAfterWriteError(true);
+}
+#endif
+
+TEST(RollingFileAppender, RollsFiles)
+{
+	const auto dir = std::filesystem::temp_directory_path() / "humblelogging_roll";
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directory(dir);
+	const auto path = (dir / "roll.log").string();
+	{
+		RollingFileAppender appender(path, true, 2, 10);
+		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
+		for (const char* msg : {"message 1", "message 2", "message 3", "message 4"})
+			appender.log(LogEvent("test", LogLevel::Info, msg, 1, "file", "func"));
+	}
+	const auto read = [](const std::string& file) {
+		std::stringstream content;
+		content << std::ifstream(file).rdbuf();
+		return content.str();
+	};
+	EXPECT_EQ(read(path), "message 4\n");
+	EXPECT_EQ(read(path + ".1"), "message 3\n");
+	EXPECT_EQ(read(path + ".2"), "message 2\n");
+	EXPECT_FALSE(std::filesystem::exists(path + ".3"));
+	std::filesystem::remove_all(dir);
 }
 
 int main(int argc, char** argv)

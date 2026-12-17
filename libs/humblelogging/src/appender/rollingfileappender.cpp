@@ -38,6 +38,13 @@ void RollingFileAppender::log(const LogEvent& logEvent)
 
 bool RollingFileAppender::roll()
 {
+	// A failed write (e.g. disk full) leaves the stream in an error state.
+	// Reopen the file to continue as soon as writing is possible again.
+	if (!_stream.good())
+	{
+		_stream.close();
+		_stream.clear();
+	}
 	if (!_stream.is_open())
 	{
 		_stream.open(_filename.c_str(), std::ios::out | std::ios::app | std::ios::ate);

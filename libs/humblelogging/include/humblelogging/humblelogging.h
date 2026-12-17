@@ -63,11 +63,11 @@
 #define HL_DEBUG_F(L, ...) HUMBLE_LOG_FMT(L, HL_NS::LogLevel::Debug, __VA_ARGS__)
 #define HL_TRACE_F(L, ...) HUMBLE_LOG_FMT(L, HL_NS::LogLevel::Trace, __VA_ARGS__)
 
-#define HL_IF_FATAL(L) L.wouldLog(HL_NS::LogLevel::Fatal)
-#define HL_IF_ERROR(L) L.wouldLog(HL_NS::LogLevel::Error)
-#define HL_IF_WARN(L) L.wouldLog(HL_NS::LogLevel::Warn)
-#define HL_IF_INFO(L) L.wouldLog(HL_NS::LogLevel::Info)
-#define HL_IF_DEBUG(L) L.wouldLog(HL_NS::LogLevel::Debug)
-#define HL_IF_TRACE(L) L.wouldLog(HL_NS::LogLevel::Trace)
+#define HL_IF_FATAL(L) L->wouldLog(HL_NS::LogLevel::Fatal)
+#define HL_IF_ERROR(L) L->wouldLog(HL_NS::LogLevel::Error)
+#define HL_IF_WARN(L) L->wouldLog(HL_NS::LogLevel::Warn)
+#define HL_IF_INFO(L) L->wouldLog(HL_NS::LogLevel::Info)
+#define HL_IF_DEBUG(L) L->wouldLog(HL_NS::LogLevel::Debug)
+#define HL_IF_TRACE(L) L->wouldLog(HL_NS::LogLevel::Trace)
 
 #endif

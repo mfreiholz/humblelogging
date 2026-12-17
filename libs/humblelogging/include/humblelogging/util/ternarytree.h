@@ -129,6 +129,7 @@ public:
 
 	struct FindNodePathData
 	{
+		// Only nodes which match a character of the key (prefixes of the key).
 		std::vector<TernaryNode<V>*> _nodes;
 	};
 
@@ -143,7 +144,6 @@ public:
 			return nullptr;
 		if (*key < node->_c)
 		{
-			data._nodes.push_back(node);
 			return findNodePath(key, node->_low, data);
 		}
 		else if (*key == node->_c)
@@ -161,7 +161,6 @@ public:
 		}
 		else
 		{
-			data._nodes.push_back(node);
 			return findNodePath(key, node->_high, data);
 		}
 	}

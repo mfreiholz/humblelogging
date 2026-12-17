@@ -8,6 +8,7 @@
 
 HL_NAMESPACE_BEGIN
 
+class Factory;
 class Formatter;
 class LogEvent;
 
@@ -28,8 +29,8 @@ public:
 		Sets the formatter for this Appender.
 		The Appender takes ownership of the Formatter.
 
-		Calling Factory::registerAppender() will call this function with
-		the default Formatter.
+		Appenders without their own Formatter use the default Formatter of the
+		Factory. A Formatter set by this function is never replaced by the Factory.
 
 		\param[in] formatter
 			The new formatter for the Appender.
@@ -45,6 +46,17 @@ public:
 protected:
 	mutable std::mutex _mutex;
 	std::unique_ptr<Formatter> _formatter;
+
+private:
+	friend class Factory;
+
+	/*
+		Sets the Factory's default Formatter, unless the Appender has its own.
+	*/
+	void setDefaultFormatter(std::unique_ptr<Formatter> formatter);
+
+	// `true` if `_formatter` has been set by `setDefaultFormatter()`.
+	bool _usesDefaultFormatter = false;
 };
 
 HL_NAMESPACE_END

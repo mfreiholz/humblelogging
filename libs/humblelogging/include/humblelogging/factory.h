@@ -40,6 +40,9 @@ public:
 		Sets the new Configuration and takes ownership of it.
 		Deletes the previously used configuration.
 
+		Applies the new log levels to all existing Loggers. This also replaces
+		levels which have been set by `Logger::setLogLevel()`.
+
 		\param[in] config
 			The new configuration to use.
 			Note: It's not valid to pass a NULL pointer!
@@ -53,6 +56,7 @@ public:
 		which does not provide it's own Formatter.
 
 		Changing the default Formatter will delete the previously instance.
+		Already registered Appenders are updated as well.
 
 		\param[in] formatter
 			The Formatter instance to be used as default.
@@ -94,14 +98,6 @@ public:
 	/*!
 	*/
 	std::string getVersion() const;
-
-private:
-	/*
-		Runs the reconfiguration of all known Loggers and registered Appenders.
-
-		\pre _mutex.lock()
-	*/
-	void configure();
 
 private:
 	mutable std::mutex _mutex;

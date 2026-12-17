@@ -1,10 +1,18 @@
 #include "humblelogging/util/patternconfigregistry.h"
 #include "humblelogging/loglevel.h"
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 #include <istream>
 #include <sstream>
 
 HL_NAMESPACE_BEGIN
+
+static void trim(std::string& s)
+{
+	s.erase(0, s.find_first_not_of(" \t\n\r\f\v"));
+	s.erase(s.find_last_not_of(" \t\n\r\f\v") + 1);
+}
 
 PatternConfigRegistry::PatternConfigRegistry()
 	: _defaultLogLevel(LogLevel::Off)
@@ -35,13 +43,10 @@ bool PatternConfigRegistry::loadFromString(const std::string& buffer)
 
 bool PatternConfigRegistry::load(std::istream& in)
 {
-	char buff[4096];
-	while (!in.eof() && !in.bad())
+	std::string line;
+	while (std::getline(in, line))
 	{
-		in.getline(buff, 4096);
-		std::string line(buff);
-		line.erase(0, line.find_first_not_of(" \t\n\r\f\v"));
-		line.erase(line.find_last_not_of(" \t\n\r\f\v") + 1);
+		trim(line);
 
 		// Skip empty lines.
 		if (line.empty())
@@ -68,6 +73,8 @@ bool PatternConfigRegistry::load(std::istream& in)
 		}
 		std::string key = line.substr(0, pos);
 		std::string value = line.substr(pos + 1);
+		trim(value);
+		std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 
 		// Extract logger name pattern from <key>.
 		std::string pattern = "";
@@ -92,6 +99,10 @@ bool PatternConfigRegistry::load(std::istream& in)
 
 void PatternConfigRegistry::insert(const std::string& ppattern, int level)
 {
+	// Without a pattern there is nothing to match (e.g. "logger.level=info").
+	if (ppattern.empty())
+		return;
+
 	// Insert into lookup tree.
 	std::string pattern = ppattern;
 	std::size_t pos = std::string::npos;
