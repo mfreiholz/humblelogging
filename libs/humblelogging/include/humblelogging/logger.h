@@ -4,6 +4,7 @@
 #include "humblelogging/defines.h"
 #include "humblelogging/logevent.h"
 #include "humblelogging/loglevel.h"
+#include <atomic>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -43,9 +44,10 @@ private:
 	std::string _name;
 
 	/*
-		Log level of this logger
+		Log level of this logger.
+		Atomic, because it is checked without lock for every log event.
 	*/
-	int _level;
+	std::atomic<int> _level;
 
 	/*
 		List of all appenders, which are used by the current Logger object.

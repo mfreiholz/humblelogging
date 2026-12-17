@@ -44,7 +44,22 @@ FILTER="File" ROUNDS=15 apps/benchmark/compare.sh HEAD worktree
 Only compare numbers of the same run. Pass the same version twice to see how
 much the results vary on your machine.
 
-### 2026-12-17
+### 2026-12-17: Log level check without mutex
+
+Same environment as below, median of 9 runs.
+
+Scenario | Threads | Before | After
+---------|--------:|-------:|-----:
+Disabled level | 1 | 94.39 | 1050.79
+Null appender | 1 | 3.03 | 3.01
+Null appender, printf-style | 1 | 2.40 | 2.39
+File, SimpleFormatter | 1 | 1.02 | 1.05
+Disabled level | 4 | 46.80 | 2744.57
+Null appender | 4 | 5.90 | 7.46
+Null appender, printf-style | 4 | 5.53 | 6.25
+File, SimpleFormatter | 4 | 0.66 | 0.67
+
+### 2026-12-17: Bug fixes
 
 Ubuntu 26.04.1 / GCC 15.2 / AMD Ryzen AI 9 HX 370 (4 CPUs available), log files
 in RAM (tmpfs), million events per second (higher is better), median of 5 runs.

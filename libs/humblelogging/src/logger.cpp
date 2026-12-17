@@ -33,15 +33,13 @@ const std::string& Logger::getName() const
 
 Logger& Logger::setLogLevel(int level)
 {
-	std::lock_guard lock(_mutex);
-	_level = level;
+	_level.store(level, std::memory_order_relaxed);
 	return (*this);
 }
 
 int Logger::getLogLevel() const
 {
-	std::lock_guard lock(_mutex);
-	return _level;
+	return _level.load(std::memory_order_relaxed);
 }
 
 Logger& Logger::addAppender(std::shared_ptr<Appender> appender)
@@ -70,12 +68,7 @@ bool Logger::hasAppender(std::shared_ptr<Appender> appender)
 
 bool Logger::wouldLog(int level) const
 {
-	std::lock_guard lock(_mutex);
-	if (_level >= level /* && !_appenders.empty()*/)
-	{
-		return true;
-	}
-	return false;
+	return _level.load(std::memory_order_relaxed) >= level;
 }
 
 Logger& Logger::log(const LogEvent& logEvent)
