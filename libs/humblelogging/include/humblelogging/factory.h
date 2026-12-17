@@ -2,8 +2,8 @@
 #define HL_FACTORY_H
 
 #include "humblelogging/defines.h"
-#include "humblelogging/util/ternarytree.h"
 #include <list>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -105,7 +105,7 @@ private:
 	std::unique_ptr<Formatter> _defaultFormatter;
 
 	std::list<std::shared_ptr<Logger>> _loggers;
-	TernaryTree<std::shared_ptr<Logger>> _loggersTree;
+	std::map<std::string, std::shared_ptr<Logger>> _loggersByName;
 	std::list<std::shared_ptr<Appender>> _appenders;
 };
 

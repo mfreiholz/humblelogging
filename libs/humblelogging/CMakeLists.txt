@@ -11,7 +11,6 @@ set(headers
 	${library_include_dir}/${library_name}/formatter/patternformatter.h
 	${library_include_dir}/${library_name}/util/patternconfigregistry.h
 	${library_include_dir}/${library_name}/util/processinfo.h
-	${library_include_dir}/${library_name}/util/ternarytree.h
 	${library_include_dir}/${library_name}/util/fmt.h
 	${library_include_dir}/${library_name}/appender.h
 	${library_include_dir}/${library_name}/configuration.h
@@ -34,6 +33,7 @@ set(sources
 	${library_src_dir}/formatter/patternformatter.cpp
 	${library_src_dir}/util/patternconfigregistry.cpp
 	${library_src_dir}/util/processinfo.cpp
+	${library_src_dir}/util/timeformat.h
 	${library_src_dir}/appender.cpp
 	${library_src_dir}/configuration.cpp
 	${library_src_dir}/factory.cpp

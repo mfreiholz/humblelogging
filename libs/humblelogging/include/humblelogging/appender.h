@@ -30,7 +30,8 @@ public:
 		The Appender takes ownership of the Formatter.
 
 		Appenders without their own Formatter use the default Formatter of the
-		Factory. A Formatter set by this function is never replaced by the Factory.
+		Factory, or SimpleFormatter as long as they are not registered.
+		A Formatter set by this function is never replaced by the Factory.
 
 		\param[in] formatter
 			The new formatter for the Appender.
@@ -55,8 +56,8 @@ private:
 	*/
 	void setDefaultFormatter(std::unique_ptr<Formatter> formatter);
 
-	// `true` if `_formatter` has been set by `setDefaultFormatter()`.
-	bool _usesDefaultFormatter = false;
+	// `true` as long as `setFormatter()` has not been called.
+	bool _usesDefaultFormatter = true;
 };
 
 HL_NAMESPACE_END

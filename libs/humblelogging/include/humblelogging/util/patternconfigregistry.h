@@ -2,7 +2,8 @@
 #define HL_PATTERNCONFIGREGISTRY_H
 
 #include "humblelogging/defines.h"
-#include "humblelogging/util/ternarytree.h"
+#include <iosfwd>
+#include <map>
 #include <string>
 
 HL_NAMESPACE_BEGIN
@@ -21,17 +22,19 @@ public:
 
 	void insert(const std::string& pattern, int level);
 
+	/*
+		An exact match is preferred over the longest matching recursive pattern.
+
+		\return Returns `LogLevel::Off` if nothing matches.
+	*/
 	int getLogLevel(const std::string& loggerName) const;
 
 private:
-	struct Entry
-	{
-		std::string pattern;
-		bool recursive;
-		int level;
-	};
-	TernaryTree<Entry*> _tree;
-	int _defaultLogLevel;
+	// Levels of patterns without asterisk, e.g. "core.network".
+	std::map<std::string, int> _exactLevels;
+
+	// Levels of patterns with asterisk by their prefix, e.g. "core.network*".
+	std::map<std::string, int> _recursiveLevels;
 };
 
 HL_NAMESPACE_END

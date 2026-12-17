@@ -295,6 +295,81 @@ TEST(RollingFileAppender, RollsFiles)
 	std::filesystem::remove_all(dir);
 }
 
+TEST(Util, PatternConfigRegistryExactAndRecursive)
+{
+	// The order must not matter.
+	for (const char* config : {
+			 "logger.level(*)=info\nlogger.level(a.b)=debug\nlogger.level(a.b*)=error\n",
+			 "logger.level(a.b*)=error\nlogger.level(a.b)=debug\nlogger.level(*)=info\n"})
+	{
+		PatternConfigRegistry reg;
+		reg.loadFromString(config);
+		EXPECT_EQ(reg.getLogLevel("a"), LogLevel::Info);
+		EXPECT_EQ(reg.getLogLevel("a.b"), LogLevel::Debug);
+		EXPECT_EQ(reg.getLogLevel("a.b.c"), LogLevel::Error);
+	}
+}
+
+TEST(Util, PatternConfigRegistryIgnoresUnknownLevels)
+{
+	PatternConfigRegistry reg;
+	reg.loadFromString(
+		"logger.level(*)=info\n"
+		"logger.level(*)=inof\n"
+		"logger.level(one)=\n"
+		"logger.level(two)=debugg\n"
+		"logger.level(three)=off\n");
+	EXPECT_EQ(reg.getLogLevel("any"), LogLevel::Info);
+	EXPECT_EQ(reg.getLogLevel("one"), LogLevel::Info);
+	EXPECT_EQ(reg.getLogLevel("two"), LogLevel::Info);
+	EXPECT_EQ(reg.getLogLevel("three"), LogLevel::Off);
+}
+
+TEST(Util, PatternConfigRegistryNoMatch)
+{
+	PatternConfigRegistry reg;
+	EXPECT_EQ(reg.getLogLevel("any"), LogLevel::Off);
+	reg.loadFromString("logger.level(a.b)=debug\n");
+	EXPECT_EQ(reg.getLogLevel("a.b.c"), LogLevel::Off);
+	EXPECT_EQ(reg.getLogLevel(""), LogLevel::Off);
+}
+
+TEST(PatternFormatter, KeepsMessageText)
+{
+	const PatternFormatter fmt("%name|%m|%line");
+	const LogEvent ev("%m", LogLevel::Info, "100%file %date %line", 42, "/path/to/file.cpp", "func");
+	ASSERT_EQ(fmt.format(ev), "%m|100%file %date %line|42");
+}
+
+TEST(PatternFormatter, AllPlaceholders)
+{
+	const LogEvent ev("name", LogLevel::Info, "msg", 42, "/path/to/file.cpp", "func");
+	const PatternFormatter fmt("%name %lls %m %line %pid %tid %filename %file %func %date", "fixed");
+	ASSERT_EQ(fmt.format(ev), "name info msg 42 " + std::to_string(ev.getPid()) + " " + std::to_string(ev.getTid()) + " file.cpp /path/to/file.cpp func fixed");
+}
+
+TEST(PatternFormatter, RepeatedAndUnknownPlaceholders)
+{
+	const LogEvent ev("name", LogLevel::Info, "msg", 42, "file.cpp", "func");
+	ASSERT_EQ(PatternFormatter("%m %m 100% %x %").format(ev), "msg msg 100% %x %");
+}
+
+TEST(Factory, EmptyLoggerName)
+{
+	auto& fac = Factory::getInstance();
+	auto l = fac.getLogger("");
+	ASSERT_EQ(l->getName(), "");
+	ASSERT_EQ(fac.getLogger(""), l);
+	ASSERT_NE(fac.getLogger("EmptyLoggerName"), l);
+}
+
+TEST(Appender, LogsWithoutRegistration)
+{
+	CaptureAppender appender;
+	appender.log(LogEvent("test", LogLevel::Info, "message", 1, "file", "func"));
+	ASSERT_NE(appender.last.find("message"), std::string::npos);
+}
+
 int main(int argc, char** argv)
 {
 	// Init Logging.

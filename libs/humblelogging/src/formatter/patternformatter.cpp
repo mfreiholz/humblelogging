@@ -1,8 +1,7 @@
 #include "humblelogging/formatter/patternformatter.h"
 #include "humblelogging/logevent.h"
 #include "humblelogging/loglevel.h"
-#include <cstdio>
-#include <sstream>
+#include "../util/timeformat.h"
 
 HL_NAMESPACE_BEGIN
 
@@ -24,60 +23,52 @@ std::unique_ptr<Formatter> PatternFormatter::clone() const
 
 std::string PatternFormatter::format(const LogEvent& logEvent) const
 {
-	std::string s = _pattern;
-	size_t pos = std::string::npos;
-	if ((pos = s.find("%name")) != std::string::npos)
+	// Single pass over the pattern, so inserted values are never parsed again.
+	std::string s;
+	size_t pos = 0;
+	while (pos < _pattern.length())
 	{
-		s.replace(pos, 5, logEvent.getLoggerName());
+		const size_t next = _pattern.find('%', pos);
+		if (next == std::string::npos)
+		{
+			s.append(_pattern, pos, std::string::npos);
+			break;
+		}
+		s.append(_pattern, pos, next - pos);
+		pos = next;
+
+		const auto consume = [&](const char* placeholder) {
+			const size_t length = std::char_traits<char>::length(placeholder);
+			if (_pattern.compare(pos, length, placeholder) != 0)
+				return false;
+			pos += length;
+			return true;
+		};
+
+		if (consume("%name"))
+			s += logEvent.getLoggerName();
+		else if (consume("%lls"))
+			s += LogLevel::resolveLogLevel(logEvent.getLogLevel());
+		else if (consume("%line"))
+			s += std::to_string(logEvent.getLine());
+		else if (consume("%pid"))
+			s += std::to_string(logEvent.getPid());
+		else if (consume("%tid"))
+			s += std::to_string(logEvent.getTid());
+		else if (consume("%filename")) // Must be checked before "%file".
+			s += LogEvent::fileName(logEvent.getFile());
+		else if (consume("%file"))
+			s += logEvent.getFile();
+		else if (consume("%func"))
+			s += logEvent.getFunction();
+		else if (consume("%date"))
+			s += formatLocalTime(logEvent.getTime(), _timePattern.c_str());
+		else if (consume("%m"))
+			s += logEvent.getMessage();
+		else
+			s += _pattern[pos++]; // Not a placeholder.
 	}
-	if ((pos = s.find("%lls")) != std::string::npos)
-	{
-		const std::string lls = LogLevel::resolveLogLevel(logEvent.getLogLevel());
-		s.replace(pos, 4, lls);
-	}
-	if ((pos = s.find("%m")) != std::string::npos)
-	{
-		s.replace(pos, 2, logEvent.getMessage());
-	}
-	if ((pos = s.find("%line")) != std::string::npos)
-	{
-		char buff[10];
-		sprintf(buff, "%d", logEvent.getLine());
-		s.replace(pos, 5, buff);
-	}
-	if ((pos = s.find("%pid")) != std::string::npos)
-	{
-		char buff[10];
-		sprintf(buff, "%d", logEvent.getPid());
-		s.replace(pos, 4, buff);
-	}
-	if ((pos = s.find("%tid")) != std::string::npos)
-	{
-		char buff[10];
-		sprintf(buff, "%d", logEvent.getTid());
-		s.replace(pos, 4, buff);
-	}
-	if ((pos = s.find("%filename")) != std::string::npos)
-	{
-		const std::string fileName = LogEvent::fileName(logEvent.getFile());
-		s.replace(pos, 9, fileName);
-	}
-	if ((pos = s.find("%file")) != std::string::npos)
-	{
-		s.replace(pos, 5, logEvent.getFile());
-	}
-	if ((pos = s.find("%func")) != std::string::npos)
-	{
-		s.replace(pos, 5, logEvent.getFunction());
-	}
-	if ((pos = s.find("%date")) != std::string::npos)
-	{
-		struct tm* timeinfo = localtime(&logEvent.getTime());
-		char timeString[80];
-		strftime(timeString, 80, _timePattern.c_str(), timeinfo);
-		s.replace(pos, 5, timeString);
-	}
-	return s; // optional: std::move(s)
+	return s;
 }
 
 HL_NAMESPACE_END

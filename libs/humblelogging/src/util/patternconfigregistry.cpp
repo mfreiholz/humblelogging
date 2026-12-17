@@ -15,14 +15,10 @@ static void trim(std::string& s)
 }
 
 PatternConfigRegistry::PatternConfigRegistry()
-	: _defaultLogLevel(LogLevel::Off)
-{
-}
+{}
 
 PatternConfigRegistry::~PatternConfigRegistry()
-{
-	// TODO Delete Entry* objects of _tree.
-}
+{}
 
 bool PatternConfigRegistry::loadFromFile(const std::string& filepath)
 {
@@ -91,72 +87,52 @@ bool PatternConfigRegistry::load(std::istream& in)
 		if (key.find("logger.level") == 0)
 		{
 			const int level = LogLevel::resolveLogLevel(value);
+			if (level == LogLevel::Off && value != "off")
+			{
+				continue; // Unknown level, e.g. a typo.
+			}
 			insert(pattern, level);
 		}
 	}
 	return true;
 }
 
-void PatternConfigRegistry::insert(const std::string& ppattern, int level)
+void PatternConfigRegistry::insert(const std::string& pattern, int level)
 {
 	// Without a pattern there is nothing to match (e.g. "logger.level=info").
-	if (ppattern.empty())
+	if (pattern.empty())
 		return;
 
-	// Insert into lookup tree.
-	std::string pattern = ppattern;
-	std::size_t pos = std::string::npos;
-	bool recursive = false;
-	if ((pos = pattern.find('*')) == pattern.length() - 1)
-	{
-		pattern.erase(pos);
-		recursive = true;
-	}
-
-	char* treeKey = &(*const_cast<char*>(pattern.c_str()));
-	TernaryNode<Entry*>* node = _tree.findNodeEnd(treeKey);
-	Entry* entry = NULL;
-	if (!node)
-		entry = new Entry;
+	// Only a single asterisk at the end makes the pattern recursive.
+	if (pattern.find('*') == pattern.length() - 1)
+		_recursiveLevels[pattern.substr(0, pattern.length() - 1)] = level;
 	else
-		entry = node->_value;
-	entry->pattern = pattern;
-	entry->recursive = recursive;
-	entry->level = level;
-
-	if (!node)
-	{
-		treeKey = &(*const_cast<char*>(pattern.c_str()));
-		_tree.insert(treeKey, entry);
-	}
-
-	// Change the "_defaultLogLevel" in case of *-pattern.
-	if (pattern.empty() && recursive)
-		_defaultLogLevel = level;
+		_exactLevels[pattern] = level;
 }
 
 int PatternConfigRegistry::getLogLevel(const std::string& loggerName) const
 {
-	char* key = &(*const_cast<char*>(loggerName.c_str()));
-
-	TernaryTree<Entry*>::FindNodePathData data;
-	TernaryNode<Entry*>* node = _tree.findNodePath(key, data);
-	if (node && node->_end)
+	const auto exact = _exactLevels.find(loggerName);
+	if (exact != _exactLevels.end())
 	{
-		return node->_value->level;
+		return exact->second;
 	}
 
-	// Search the first recursive Entry (backwards).
-	std::vector<TernaryNode<Entry*>*>::reverse_iterator itr, iend = data._nodes.rend();
-	for (itr = data._nodes.rbegin(); itr != iend; ++itr)
+	// Search the longest recursive prefix. The empty prefix is the "*" pattern.
+	std::string prefix = loggerName;
+	while (true)
 	{
-		TernaryNode<Entry*>* node = (*itr);
-		if (!node->_end || !node->_value->recursive)
-			continue;
-		return node->_value->level;
+		const auto recursive = _recursiveLevels.find(prefix);
+		if (recursive != _recursiveLevels.end())
+		{
+			return recursive->second;
+		}
+		if (prefix.empty())
+		{
+			return LogLevel::Off;
+		}
+		prefix.pop_back();
 	}
-
-	return _defaultLogLevel;
 }
 
 HL_NAMESPACE_END

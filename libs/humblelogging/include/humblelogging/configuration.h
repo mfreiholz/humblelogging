@@ -26,7 +26,8 @@ class Appender;
 	logger.level(core.network*)=error
 	logger.level(core.network.tcp*)=debug
 	```
-	Valid values for LOG-LEVEL: `off`, `fatal`, `error`, `info`, `debug`, `trace`, `all`
+	Valid values for LOG-LEVEL: `off`, `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `all`
+	Lines with any other value are ignored.
 */
 class HUMBLE_EXPORT_API Configuration final
 {

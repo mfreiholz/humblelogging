@@ -1,7 +1,7 @@
 #include "humblelogging/formatter/simpleformatter.h"
 #include "humblelogging/logevent.h"
 #include "humblelogging/loglevel.h"
-#include <cstdio>
+#include "../util/timeformat.h"
 #include <sstream>
 
 HL_NAMESPACE_BEGIN
@@ -21,13 +21,9 @@ std::string SimpleFormatter::format(const LogEvent& logEvent) const
 {
 	std::string logLevelString = LogLevel::resolveLogLevel(logEvent.getLogLevel());
 
-	struct tm* timeinfo = localtime(&logEvent.getTime());
-	char timeString[80];
-	strftime(timeString, 80, "%Y-%m-%d %H:%M:%S", timeinfo);
-
 	std::stringstream ss;
 	ss
-		<< "[" << timeString << "]"
+		<< "[" << formatLocalTime(logEvent.getTime(), "%Y-%m-%d %H:%M:%S") << "]"
 		<< "[" << logEvent.getLoggerName() << "]"
 		<< "[" << logLevelString << "]"
 		<< "[pid=" << logEvent.getPid() << "]"

@@ -6,10 +6,8 @@
 #include "humblelogging/logger.h"
 #include "humblelogging/loglevel.h"
 #include "humblelogging/version.h"
-#include <algorithm>
 #include <cassert>
 #include <list>
-#include <cstring>
 
 HL_NAMESPACE_BEGIN
 
@@ -70,17 +68,7 @@ void Factory::registerAppender(std::shared_ptr<Appender> appender)
 std::shared_ptr<Logger> Factory::getLogger(const std::string& name)
 {
 	std::lock_guard lock(_mutex);
-	std::shared_ptr<Logger> l;
-
-	char* tmp = new char[name.length() + 1];
-	strcpy(tmp, name.c_str());
-	auto node = _loggersTree.findNodeEnd(tmp);
-	delete[] tmp;
-	if (node)
-	{
-		l = node->_value;
-	}
-
+	auto& l = _loggersByName[name];
 	if (!l)
 	{
 		l = std::make_shared<Logger>(name);
@@ -93,11 +81,6 @@ std::shared_ptr<Logger> Factory::getLogger(const std::string& name)
 			}
 		}
 		_loggers.push_back(l);
-
-		char* tmp = new char[name.length() + 1];
-		strcpy(tmp, name.c_str());
-		_loggersTree.insert(tmp, l);
-		delete[] tmp;
 	}
 	return l;
 }
