@@ -43,6 +43,8 @@
 #define __FUNCNAME__ __FUNCSIG__
 #elif defined(__GNUC__)
 #define __FUNCNAME__ __PRETTY_FUNCTION__
+#else
+#define __FUNCNAME__ __func__
 #endif
 
 #endif // HUMBLE_DEFINES_HEADER

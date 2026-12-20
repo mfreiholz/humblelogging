@@ -2,16 +2,20 @@
 #include "humblelogging/util/patternconfigregistry.h"
 #include "humblelogging/util/processinfo.h"
 #include "gtest/gtest.h"
+#include <cstdlib>
 #include <filesystem>
+#include <iostream>
 #include <fstream>
 #include <sstream>
 #include <thread>
 #ifndef _WIN32
 #include <csignal>
 #include <sys/resource.h>
-#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/syscall.h>
+#endif
 #endif
 using namespace humble::logging;
 
@@ -439,6 +443,19 @@ TEST(Appender, LogsWithoutRegistration)
 	ASSERT_NE(appender.last.find("message"), std::string::npos);
 }
 
+#if defined(__linux__) || defined(__APPLE__)
+static unsigned int systemThreadID()
+{
+#if defined(__linux__)
+	return static_cast<unsigned int>(syscall(SYS_gettid));
+#else
+	uint64_t id = 0;
+	pthread_threadid_np(nullptr, &id);
+	return static_cast<unsigned int>(id);
+#endif
+}
+#endif
+
 TEST(Util, ThreadIDs)
 {
 	const unsigned int id = ProcessInfo::getThreadID();
@@ -448,18 +465,18 @@ TEST(Util, ThreadIDs)
 	ASSERT_EQ(ProcessInfo::getThreadID(), id);
 }
 
-#ifndef _WIN32
+#if defined(__linux__) || defined(__APPLE__)
 TEST(Util, ProcessInfoAfterFork)
 {
 	ASSERT_EQ(ProcessInfo::getProcessID(), static_cast<unsigned int>(getpid()));
-	ASSERT_EQ(ProcessInfo::getThreadID(), static_cast<unsigned int>(syscall(SYS_gettid)));
+	ASSERT_EQ(ProcessInfo::getThreadID(), systemThreadID());
 
 	const pid_t pid = fork();
 	ASSERT_GE(pid, 0);
 	if (pid == 0)
 	{
 		const bool ok = ProcessInfo::getProcessID() == static_cast<unsigned int>(getpid())
-			&& ProcessInfo::getThreadID() == static_cast<unsigned int>(syscall(SYS_gettid));
+			&& ProcessInfo::getThreadID() == systemThreadID();
 		_exit(ok ? 0 : 1);
 	}
 	int status = -1;
@@ -496,3 +513,97 @@ int main(int argc, char** argv)
 	::testing::InitGoogleTest(&argc, argv);
 	return RUN_ALL_TESTS();
 }
+namespace
+{
+// Captures everything written to `stream` while it exists.
+class StreamCapture
+{
+public:
+	explicit StreamCapture(std::ostream& stream)
+		: _stream(stream)
+		, _old(stream.rdbuf(_buffer.rdbuf()))
+	{
+	}
+	~StreamCapture() { _stream.rdbuf(_old); }
+	std::string str() const { return _buffer.str(); }
+
+private:
+	std::ostream& _stream;
+	std::ostringstream _buffer;
+	std::streambuf* _old;
+};
+
+std::string logToConsole(ConsoleAppender& appender, int level, std::ostream& stream)
+{
+	appender.setFormatter(std::make_unique<PatternFormatter>("%lls %m\n"));
+	StreamCapture capture(stream);
+	appender.log(LogEvent("console", level, "msg", 1, "file.cpp", "func"));
+	return capture.str();
+}
+} // namespace
+
+TEST(ConsoleAppender, WritesToStdOutByDefault)
+{
+	ConsoleAppender appender;
+	EXPECT_EQ(logToConsole(appender, LogLevel::Error, std::cout), "error msg\n");
+}
+
+TEST(ConsoleAppender, WritesToStdErr)
+{
+	ConsoleAppender appender(ConsoleAppender::Stream::StdErr);
+	std::string out;
+	{
+		StreamCapture capture(std::cout);
+		EXPECT_EQ(logToConsole(appender, LogLevel::Warn, std::cerr), "warn msg\n");
+		out = capture.str();
+	}
+	EXPECT_EQ(out, "");
+}
+
+TEST(ConsoleAppender, ColorsByLevel)
+{
+	ConsoleAppender appender(ConsoleAppender::Stream::StdOut, ConsoleAppender::Colors::Always);
+	EXPECT_EQ(logToConsole(appender, LogLevel::Fatal, std::cout), "\x1b[1;31mfatal msg\x1b[0m\n");
+	EXPECT_EQ(logToConsole(appender, LogLevel::Error, std::cout), "\x1b[31merror msg\x1b[0m\n");
+	EXPECT_EQ(logToConsole(appender, LogLevel::Warn, std::cout), "\x1b[33mwarn msg\x1b[0m\n");
+	EXPECT_EQ(logToConsole(appender, LogLevel::Info, std::cout), "info msg\n");
+	EXPECT_EQ(logToConsole(appender, LogLevel::Debug, std::cout), "\x1b[90mdebug msg\x1b[0m\n");
+	EXPECT_EQ(logToConsole(appender, LogLevel::Trace, std::cout), "\x1b[90mtrace msg\x1b[0m\n");
+
+	// Without a line break at the end.
+	appender.setFormatter(std::make_unique<PatternFormatter>("%m"));
+	StreamCapture capture(std::cout);
+	appender.log(LogEvent("console", LogLevel::Error, "msg", 1, "file.cpp", "func"));
+	EXPECT_EQ(capture.str(), "\x1b[31mmsg\x1b[0m");
+}
+
+TEST(ConsoleAppender, NoColorsByDefault)
+{
+	ConsoleAppender appender;
+	EXPECT_EQ(logToConsole(appender, LogLevel::Fatal, std::cout), "fatal msg\n");
+}
+
+#ifndef _WIN32
+TEST(ConsoleAppender, AutoColorsOnlyForTerminals)
+{
+	// Tests run with stdout as pipe or file, or with a terminal.
+	ConsoleAppender appender(ConsoleAppender::Stream::StdOut, ConsoleAppender::Colors::Auto);
+	const char* noColor = std::getenv("NO_COLOR");
+	const bool colors = isatty(fileno(stdout)) && !(noColor && noColor[0]);
+	EXPECT_EQ(logToConsole(appender, LogLevel::Error, std::cout),
+		colors ? "\x1b[31merror msg\x1b[0m\n" : "error msg\n");
+}
+
+TEST(ConsoleAppender, AutoColorsRespectNoColor)
+{
+	const char* old = std::getenv("NO_COLOR");
+	const std::string oldValue = old ? old : "";
+	setenv("NO_COLOR", "1", 1);
+	ConsoleAppender appender(ConsoleAppender::Stream::StdOut, ConsoleAppender::Colors::Auto);
+	if (old)
+		setenv("NO_COLOR", oldValue.c_str(), 1);
+	else
+		unsetenv("NO_COLOR");
+	EXPECT_EQ(logToConsole(appender, LogLevel::Error, std::cout), "error msg\n");
+}
+#endif

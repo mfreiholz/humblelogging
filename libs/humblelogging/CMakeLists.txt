@@ -1,3 +1,6 @@
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
 set(library_name humblelogging)
 set(library_include_dir ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(library_src_dir ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -57,10 +60,16 @@ add_library(
 	${headers}
 )
 
+add_library(${library_name}::${library_name} ALIAS ${library_name})
+
 target_include_directories(
 	${library_name}
-	PUBLIC ${library_include_dir}
+	PUBLIC
+		$<BUILD_INTERFACE:${library_include_dir}>
+		$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
+
+target_compile_features(${library_name} PUBLIC cxx_std_17)
 
 find_package(Threads REQUIRED)
 target_link_libraries(${library_name} PUBLIC Threads::Threads)
@@ -75,14 +84,46 @@ endif(BuildShared)
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${headers} ${sources})
 
+#
+# Install, with a CMake package for find_package(humblelogging)
+#
+
+set(config_install_dir ${CMAKE_INSTALL_LIBDIR}/cmake/${library_name})
+
 install(
 	TARGETS ${library_name}
-	RUNTIME DESTINATION bin
-	LIBRARY DESTINATION lib
-	ARCHIVE DESTINATION lib
+	EXPORT ${library_name}Targets
+	RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+	LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+	ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
 install(
 	DIRECTORY ${library_include_dir}/${library_name}
-	DESTINATION include
+	DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+install(
+	EXPORT ${library_name}Targets
+	NAMESPACE ${library_name}::
+	DESTINATION ${config_install_dir}
+)
+
+configure_package_config_file(
+	${CMAKE_CURRENT_SOURCE_DIR}/${library_name}Config.cmake.in
+	${CMAKE_CURRENT_BINARY_DIR}/${library_name}Config.cmake
+	INSTALL_DESTINATION ${config_install_dir}
+)
+
+write_basic_package_version_file(
+	${CMAKE_CURRENT_BINARY_DIR}/${library_name}ConfigVersion.cmake
+	VERSION ${humblelogging_VERSION}
+	COMPATIBILITY SameMajorVersion
+)
+
+install(
+	FILES
+		${CMAKE_CURRENT_BINARY_DIR}/${library_name}Config.cmake
+		${CMAKE_CURRENT_BINARY_DIR}/${library_name}ConfigVersion.cmake
+	DESTINATION ${config_install_dir}
 )

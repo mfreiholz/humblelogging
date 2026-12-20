@@ -1,13 +1,19 @@
 #include "humblelogging/util/processinfo.h"
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #else
 #include <atomic>
+#include <cstdint>
 #include <pthread.h>
-#include <sys/syscall.h>
 #include <sys/types.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/syscall.h>
+#elif !defined(__APPLE__)
+#include <functional>
+#include <thread>
+#endif
 #endif
 
 HL_NAMESPACE_BEGIN
@@ -17,6 +23,19 @@ HL_NAMESPACE_BEGIN
 // creating a LogEvent. They change in the child process after `fork()`.
 static std::atomic<unsigned int> cachedProcessID(0);
 static thread_local unsigned int cachedThreadID = 0;
+
+static unsigned int systemThreadID()
+{
+#if defined(__linux__)
+	return static_cast<unsigned int>(syscall(SYS_gettid));
+#elif defined(__APPLE__)
+	uint64_t id = 0;
+	pthread_threadid_np(nullptr, &id);
+	return static_cast<unsigned int>(id);
+#else
+	return static_cast<unsigned int>(std::hash<std::thread::id>()(std::this_thread::get_id()));
+#endif
+}
 
 static bool canCache()
 {
@@ -53,7 +72,7 @@ unsigned int ProcessInfo::getThreadID()
 	unsigned int id = cachedThreadID;
 	if (id == 0)
 	{
-		id = static_cast<unsigned int>(syscall(SYS_gettid));
+		id = systemThreadID();
 		if (canCache())
 			cachedThreadID = id;
 	}

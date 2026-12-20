@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.14)
 
 project(
 	humblelogging
-	VERSION 5.0.0
-	DESCRIPTION "HumbleLogging is a lightweight C++ logging framework. It aims to be extendible, easy to understand and as fast as possible."
+	VERSION 5.1.0
+	DESCRIPTION "HumbleLogging is a lightweight C++ logging framework. It aims to be extensible, easy to understand and as fast as possible."
 	HOMEPAGE_URL "https://github.com/mfreiholz/humblelogging"
 )
 
@@ -15,15 +15,11 @@ option(BuildShared "BuildShared" OFF)
 option(BuildTests "BuildTests" OFF)
 option(BuildApps "BuildApps" ON)
 
-if(WIN32)
-	add_definitions(/Zc:wchar_t-)
-	add_definitions(/INCREMENTAL:NO)
-	add_definitions(-D_CRT_SECURE_NO_WARNINGS)
-endif(WIN32)
-
-if(CMAKE_COMPILER_IS_GNUCXX)
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -pedantic")
-endif(CMAKE_COMPILER_IS_GNUCXX)
+if(MSVC)
+	add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+	add_compile_options(-Wall -Wextra -pedantic)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 

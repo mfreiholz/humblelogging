@@ -53,7 +53,10 @@ The `main` branch contains the latest development state.
   Doesn't log anything. It is mostly used for performance testing.
 
 - **ConsoleAppender**  
-  Prints log-events to `stdout`.
+  Prints log-events to `stdout` or `stderr`, optionally colored by level:
+  `ConsoleAppender(ConsoleAppender::Stream::StdErr, ConsoleAppender::Colors::Auto)`.
+  `Auto` uses colors only for terminals and respects
+  [`NO_COLOR`](https://no-color.org). Stream and colors are available since 5.1.0.
 
 - **FileAppender**  
   Writes all log-events to a single file.
@@ -105,6 +108,14 @@ set(BuildApps OFF)
 add_subdirectory(thirdparty/humblelogging)
 
 target_link_libraries(myapp PRIVATE humblelogging)
+```
+
+Or after [installing](#install) it (since 5.1.0):
+
+```cmake
+find_package(humblelogging 5.1 REQUIRED)
+
+target_link_libraries(myapp PRIVATE humblelogging::humblelogging)
 ```
 
 ## First log messages
@@ -244,7 +255,8 @@ Custom formatters derive from `Formatter` and implement `format()` and
 HumbleLogging only needs a _C++17_ compiler and the C++ standard library.
 Building requires [CMake][cmake-homepage] (>= 3.14).
 
-It is tested on Linux (GCC) and Windows (MSVC), as static and shared library.
+It is tested on Linux (GCC, Clang), macOS (Clang) and Windows (MSVC, MinGW),
+as static and shared library.
 
 ## Build from source
 
@@ -278,11 +290,12 @@ ctest --test-dir build -C Debug --output-on-failure
 cmake --install build --config Release --prefix /path/to/install
 ```
 
-This copies the headers to `include/` and the library to `lib/` (the DLL to
-`bin/`). No CMake package is installed yet, so `find_package()` does not
-work. Add the include directory and link the library yourself, or use
-[`FetchContent`](#add-to-your-cmake-project).
-On Linux, also link `pthread`.
+This copies the headers to `include/`, the library to `lib/` (the DLL to
+`bin/`) and, since 5.1.0, a CMake package to `lib/cmake/humblelogging/`.
+Pass the install path as `CMAKE_PREFIX_PATH` to use it with
+[`find_package()`](#add-to-your-cmake-project).
+The package sets all needed include paths, defines and dependencies, also
+`HUMBLELOGGING_SHARED` for the Windows DLL.
 
 ## Build options
 
@@ -290,8 +303,8 @@ All build options are CMake options and are passed with `-D`.
 
 **-DBuildShared=ON** `default=OFF`
 > Builds a shared library instead of a static one.
-> If you use the Windows DLL without its CMake target, you have to define
-> `HUMBLELOGGING_SHARED` in your project.
+> If you use the Windows DLL without its CMake target or package, you have to
+> define `HUMBLELOGGING_SHARED` in your project.
 
 **-DBuildTests=ON** `default=OFF`
 > Builds the tests in the `./tests/` folder, based on GoogleTest.
