@@ -1,38 +1,51 @@
 # HumbleLogging Framework (C++)
 
-<img src="https://raw.githubusercontent.com/mfreiholz/humblelogging/master/logo.png" title="HumbleLogging" style="float: right;">
+<img src="logo.png" title="HumbleLogging" align="right">
 
 HumbleLogging is a lightweight C++ logging framework.  
-It aims to be extendible, easy to understand and as fast as possible.
+It aims to be extensible, easy to understand and as fast as possible.
 
 [![CI](https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml)
 
-__Do NOT use `main` branch for productivity!__
+__For production, use a release tag such as `v5.0.0`.__
+The `main` branch contains the latest development state.
 
 # Documentation
 
 - [Features](#features)
 	- [Built-in Appenders](#built-in-appenders)
 	- [Built-in Formatters](#built-in-formatters)
+- [Quick start](#quick-start)
+	- [Add to your CMake project](#add-to-your-cmake-project)
+	- [First log messages](#first-log-messages)
+- [Usage](#usage)
+	- [Logging macros](#logging-macros)
+	- [Configuration](#configuration)
+	- [Pattern placeholders](#pattern-placeholders)
+	- [Custom appenders](#custom-appenders)
 - [Build & Installation](#build--installation)
 	- [Build from source](#build-from-source)
 	- [Run tests](#run-tests)
+	- [Install](#install)
 	- [Build options](#build-options)
-- [Usage](#usage)
+- [Upgrading from 4.x](#upgrading-from-4x)
 - [Benchmarks](BENCHMARK.md)
 - [Contribute & Feedback](#contribute--feedback)
+- [License](#license)
 
 
 # Features
 
 - Portable logging library (C++17).
 - Dependency free, no third-party libraries required.
-- Synchronized logging accross multiple threads.
-- Configuration from external file.
-- Changable log-levels, appenders (outputs) and formats during runtime.
+- Synchronized logging across multiple threads.
+- Configuration from an external file.
+- Log levels, appenders (outputs) and formats can be changed at runtime.
 - No restriction on logger names.
 - Multiple appenders for loggers (outputs).
 - Simple API to implement custom appenders and formatters.
+- Fast: about 30 million events per second to the NullAppender and
+  3 million to a file on a single thread ([details](BENCHMARK.md)).
 
 ## Built-in Appenders
 
@@ -50,6 +63,10 @@ __Do NOT use `main` branch for productivity!__
   a configured size (e.g.: file.log, file.log.1, file.log.2, ...).
   The file's size and the number of files can be configured.
 
+Relative file paths are resolved when the appender is created, so a later
+change of the working directory does not move the log file.
+Both file appenders reopen the file after a write error, e.g. a full disk.
+
 ## Built-in Formatters
 
 - **SimpleFormatter**  
@@ -57,33 +74,184 @@ __Do NOT use `main` branch for productivity!__
   predefined layout.
 
 - **PatternFormatter**  
-  Provides placeholders to define a custom log messages format  
+  Provides [placeholders](#pattern-placeholders) to define a custom
+  log message format  
   (e.g.: `[%date] [%lls] [line=%line] [file=%filename] %m\n`)
+
+
+# Quick start
+
+## Add to your CMake project
+
+With `FetchContent` (CMake >= 3.14):
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+	humblelogging
+	GIT_REPOSITORY https://github.com/mfreiholz/humblelogging.git
+	GIT_TAG v5.0.0
+)
+set(BuildApps OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(humblelogging)
+
+target_link_libraries(myapp PRIVATE humblelogging)
+```
+
+Or with a copy of the sources, e.g. as a git submodule:
+
+```cmake
+set(BuildApps OFF)
+add_subdirectory(thirdparty/humblelogging)
+
+target_link_libraries(myapp PRIVATE humblelogging)
+```
+
+## First log messages
+
+```cpp
+#include "humblelogging/humblelogging.h"
+
+HUMBLE_LOGGER(logger, "app.main");
+
+int main()
+{
+	using namespace humble::logging;
+
+	Factory& fac = Factory::getInstance();
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::Info));
+	fac.registerAppender(std::make_shared<ConsoleAppender>());
+
+	HL_INFO(logger, "Application started");
+	HL_DEBUG(logger, "Not logged, the level is info");
+	return 0;
+}
+```
+
+See [`apps/basic_example`](apps/basic_example/main.cpp) for a longer example.
+
+
+# Usage
+
+## Logging macros
+
+`HUMBLE_LOGGER(variable, "name")` defines a static logger. Loggers with the
+same name share their level and appenders.
+
+Macro | Description
+------|------------
+`HL_FATAL(logger, msg)` ... `HL_TRACE(logger, msg)` | Logs a message. Levels: `FATAL`, `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`.
+`HL_INFO_F(logger, "%d items", n)` | Same as above with `printf()` syntax. GCC and Clang warn about arguments that don't match the format.
+`HL_IF_DEBUG(logger)` | `true` if the logger would log on this level. Use it to skip expensive work.
+
+The message is only built if the level is enabled:
+
+```cpp
+HL_DEBUG(logger, "Loaded " + std::to_string(items.size()) + " items");
+
+if (HL_IF_TRACE(logger))
+	HL_TRACE(logger, dumpState());
+```
+
+## Configuration
+
+Log levels are set by a `Configuration`, either for all loggers or by rules
+from a file or string:
+
+```
+# Everything logs errors, the network code logs more.
+logger.level(*)=error
+logger.level(core.network*)=info
+logger.level(core.network.tcp*)=debug
+logger.level(core.network.udp)=trace
+```
+
+- Levels: `off`, `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `all`
+  (case-insensitive).
+- A name without `*` matches only that logger.
+  A name ending with `*` matches all loggers starting with it.
+- An exact name wins. Otherwise the longest matching `*` rule wins.
+  Loggers without a matching rule are `off`.
+- Lines starting with `#` and empty lines are ignored.
+
+```cpp
+auto config = std::make_unique<Configuration>();
+config->loadFromFile("logging.conf");
+for (const auto& line : config->getIgnoredLines())
+	std::cerr << "Ignored: " << line << "\n";
+Factory::getInstance().setConfiguration(std::move(config));
+```
+
+Invalid lines are skipped. `getIgnoredLines()` lists them with their line
+number, e.g. `line 3: logger.level(*)=inof`, so typos don't go unnoticed.
+
+`setConfiguration()` can be called at any time. It applies the new levels to
+all existing loggers, replacing levels set with `Logger::setLogLevel()`.
+
+## Pattern placeholders
+
+```cpp
+auto fmt = std::make_unique<PatternFormatter>("%date [%lls] %name: %m\n");
+Factory::getInstance().setDefaultFormatter(std::move(fmt));
+```
+
+Placeholder | Value
+------------|------
+`%date` | Date and time, `%Y-%m-%d %H:%M:%S` by default
+`%lls` | Log level, e.g. `info`
+`%name` | Logger name
+`%m` | Message
+`%line` | Line number
+`%filename` | Source file name
+`%file` | Full source file path at compile time
+`%func` | Function signature
+`%pid` | Process ID
+`%tid` | Thread ID
+
+The date format is the second, optional argument of `PatternFormatter` and
+uses the syntax of `strftime()`.
+
+The default formatter is used by all appenders without their own formatter.
+Use `Appender::setFormatter()` to give a single appender its own format.
+
+## Custom appenders
+
+Derive from `Appender` and implement `log()`. Lock `_mutex` while using
+members, `log()` is called from all threads that log.
+
+```cpp
+class StderrAppender : public humble::logging::Appender
+{
+public:
+	void log(const humble::logging::LogEvent& event) override
+	{
+		std::lock_guard<std::mutex> lock(_mutex);
+		std::cerr << _formatter->format(event);
+	}
+};
+
+Factory::getInstance().registerAppender(std::make_shared<StderrAppender>());
+```
+
+Custom formatters derive from `Formatter` and implement `format()` and
+`clone()`.
 
 
 # Build & Installation
 
 ## Prerequisites
 
-HumbleLogging only needs a _C++17_ compiler and an available
-implementation of the standard template library (STL).
+HumbleLogging only needs a _C++17_ compiler and the C++ standard library.
+Building requires [CMake][cmake-homepage] (>= 3.14).
 
-It has been tested on Linux and Microsoft Windows.
+It is tested on Linux (GCC) and Windows (MSVC), as static and shared library.
 
 ## Build from source
 
-Download or clone the latest release package (*.tar* or *.zip*).  
-__Note:__ Building from source requires [CMake][cmake-homepage] (>=3.14) installed on your machine.
-
 ```bash
-git clone git@github.com:mfreiholz/humblelogging.git
+git clone https://github.com/mfreiholz/humblelogging.git
 cd humblelogging
-git checkout <version-tag>
-```
-
-```bash
-tar -xzf humblelogging-XXX.tar.gz
-cd humblelogging
+git checkout v5.0.0
 ```
 
 ```bash
@@ -104,41 +272,49 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
 
+## Install
+
+```bash
+cmake --install build --config Release --prefix /path/to/install
+```
+
+This copies the headers to `include/` and the library to `lib/` (the DLL to
+`bin/`). No CMake package is installed yet, so `find_package()` does not
+work. Add the include directory and link the library yourself, or use
+[`FetchContent`](#add-to-your-cmake-project).
+On Linux, also link `pthread`.
+
 ## Build options
 
-HumbleLogging can be build in different variants which makes it
-possible to run in many different environments with best settings.
-All build-options must be provided as CMake command line arguments with
-the `-D` parameter. You can append as many options as you want.
+All build options are CMake options and are passed with `-D`.
 
 **-DBuildShared=ON** `default=OFF`
-> Builds the library as static or shared library.
+> Builds a shared library instead of a static one.
 > If you use the Windows DLL without its CMake target, you have to define
 > `HUMBLELOGGING_SHARED` in your project.
 
 **-DBuildTests=ON** `default=OFF`
-> Builds all sub projects in the `./tests/` folder, based on GTest.
-> You do not need these projects to include the library in your project,
-> but they might be used for testing purposes.
+> Builds the tests in the `./tests/` folder, based on GoogleTest.
 
 **-DBuildApps=OFF** `default=ON`
-> Builds all sub projects in the `./apps/` folder.
-> You do not need these projects to include the library in your project,
-> but they might be used for testing purposes.
+> Builds the examples and the benchmark in the `./apps/` folder.
+> You do not need them to use the library.
 
-# Usage
 
-See `./apps/basic_example` for a working example.
+# Upgrading from 4.x
 
-Invalid lines in a configuration are ignored. Use `getIgnoredLines()` to find
-typos:
+Version 5.0.0 has breaking changes:
 
-```cpp
-auto config = std::make_unique<Configuration>();
-config->loadFromFile("logging.conf");
-for (const auto& line : config->getIgnoredLines())
-	std::cerr << "Ignored: " << line << "\n";
-```
+- `Logger::setName()` and the header `humblelogging/util/ternarytree.h`
+  were removed.
+- Code using the library must be recompiled.
+- Log level rules work as [documented](#configuration). Before, some
+  loggers got the level of the wrong rule, so they may now log more or less.
+- `HL_*_F` arguments are checked against the format string with GCC and
+  Clang, which may show new warnings.
+- Unknown levels and invalid lines in a configuration are ignored instead of
+  turning a logger off. Check them with `getIgnoredLines()`.
+
 
 # Contribute & Feedback
 
@@ -147,8 +323,13 @@ Feel free to write a review, comparison, benchmark or
 
 ## Contributors
 
-Manuel Freiholz, Germany, [GitHub Profile](https://github.com/mfreiholz)
-Daniel Toplak, Germany, [GitHub Profile](https://github.com/hsimpson)
+- Manuel Freiholz, Germany, [GitHub Profile](https://github.com/mfreiholz)
+- Daniel Toplak, Germany, [GitHub Profile](https://github.com/hsimpson)
+
+
+# License
+
+HumbleLogging is released under the [Beerware license](LICENSE).
 
 
 [cmake-homepage]: https://www.cmake.org/
