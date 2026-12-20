@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 
 project(
 	humblelogging
-	VERSION 0.0.0
+	VERSION 5.0.0
 	DESCRIPTION "HumbleLogging is a lightweight C++ logging framework. It aims to be extendible, easy to understand and as fast as possible."
 	HOMEPAGE_URL "https://github.com/mfreiholz/humblelogging"
 )
@@ -60,5 +60,6 @@ endif(BuildApps)
 
 # Unit Testing
 if(BuildTests)
+	enable_testing()
 	add_subdirectory(tests)
 endif(BuildTests)

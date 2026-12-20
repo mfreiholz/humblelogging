@@ -1,12 +1,16 @@
 #include "humblelogging/humblelogging.h"
 #include "humblelogging/util/patternconfigregistry.h"
+#include "humblelogging/util/processinfo.h"
 #include "gtest/gtest.h"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <thread>
 #ifndef _WIN32
 #include <csignal>
 #include <sys/resource.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 using namespace humble::logging;
@@ -369,6 +373,36 @@ TEST(Appender, LogsWithoutRegistration)
 	appender.log(LogEvent("test", LogLevel::Info, "message", 1, "file", "func"));
 	ASSERT_NE(appender.last.find("message"), std::string::npos);
 }
+
+TEST(Util, ThreadIDs)
+{
+	const unsigned int id = ProcessInfo::getThreadID();
+	unsigned int other = id;
+	std::thread([&]() { other = ProcessInfo::getThreadID(); }).join();
+	ASSERT_NE(other, id);
+	ASSERT_EQ(ProcessInfo::getThreadID(), id);
+}
+
+#ifndef _WIN32
+TEST(Util, ProcessInfoAfterFork)
+{
+	ASSERT_EQ(ProcessInfo::getProcessID(), static_cast<unsigned int>(getpid()));
+	ASSERT_EQ(ProcessInfo::getThreadID(), static_cast<unsigned int>(syscall(SYS_gettid)));
+
+	const pid_t pid = fork();
+	ASSERT_GE(pid, 0);
+	if (pid == 0)
+	{
+		const bool ok = ProcessInfo::getProcessID() == static_cast<unsigned int>(getpid())
+			&& ProcessInfo::getThreadID() == static_cast<unsigned int>(syscall(SYS_gettid));
+		_exit(ok ? 0 : 1);
+	}
+	int status = -1;
+	ASSERT_EQ(waitpid(pid, &status, 0), pid);
+	ASSERT_TRUE(WIFEXITED(status));
+	ASSERT_EQ(WEXITSTATUS(status), 0);
+}
+#endif
 
 int main(int argc, char** argv)
 {

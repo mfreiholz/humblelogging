@@ -7,3 +7,7 @@ target_link_libraries(
 	PRIVATE humblelogging
 	PRIVATE gtest
 )
+humblelogging_POSTBUILD_COPY(tests)
+
+include(GoogleTest)
+gtest_discover_tests(tests)

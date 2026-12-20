@@ -10,7 +10,7 @@ HL_NAMESPACE_BEGIN
 class HUMBLE_EXPORT_API LogEvent final
 {
 public:
-	LogEvent(const std::string& loggerName, int level, const std::string& message, int line, const std::string& file, const std::string& func);
+	LogEvent(std::string loggerName, int level, std::string message, int line, std::string file, std::string func);
 	LogEvent(const LogEvent&) = delete;
 	LogEvent& operator=(const LogEvent&) = delete;
 	~LogEvent();

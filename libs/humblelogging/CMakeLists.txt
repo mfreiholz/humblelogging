@@ -45,7 +45,6 @@ set(sources
 
 if(BuildShared)
 	set(StaticOrShared "SHARED")
-	add_definitions(-DHUMBLELOGGING_EXPORT)
 else(BuildShared)
 	set(StaticOrShared "STATIC")
 endif(BuildShared)
@@ -61,6 +60,17 @@ target_include_directories(
 	${library_name}
 	PUBLIC ${library_include_dir}
 )
+
+find_package(Threads REQUIRED)
+target_link_libraries(${library_name} PUBLIC Threads::Threads)
+
+if(BuildShared)
+	target_compile_definitions(
+		${library_name}
+		PRIVATE HUMBLELOGGING_EXPORT
+		PUBLIC HUMBLELOGGING_SHARED
+	)
+endif(BuildShared)
 
 source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR} FILES ${headers} ${sources})
 

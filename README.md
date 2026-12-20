@@ -5,9 +5,9 @@
 HumbleLogging is a lightweight C++ logging framework.  
 It aims to be extendible, easy to understand and as fast as possible.
 
-[![Build Status](https://api.travis-ci.org/mfreiholz/humblelogging.svg?branch=master)](https://travis-ci.org/mfreiholz/humblelogging)
+[![CI](https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml)
 
-__Do NOT use `master` branch for productivity!__
+__Do NOT use `main` branch for productivity!__
 
 # Documentation
 
@@ -78,32 +78,36 @@ It has been tested on Linux and Microsoft Windows.
 ## Build from source
 
 Download or clone the latest release package (*.tar* or *.zip*).  
-__Note:__ Building from source requires [CMake][cmake-homepage] (>=2.8) installed on your machine.
+__Note:__ Building from source requires [CMake][cmake-homepage] (>=3.14) installed on your machine.
 
 ```bash
 git clone git@github.com:mfreiholz/humblelogging.git
+cd humblelogging
 git checkout <version-tag>
 ```
 
 ```bash
-tar -xfz humblelogging-XXX.tar.gz
+tar -xzf humblelogging-XXX.tar.gz
 cd humblelogging
 ```
 
 ```bash
-cd humblelogging/
-mkdir build
-cd build
-cmake ..
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
 ```
 
-After you ran these commands you have a *Makefile* or
-Visual Studio solution (*.sln*) to build the library.
+On Windows you can also open the generated Visual Studio solution in the
+`build` directory.
 
-*Linux:* Type `make` as next command in your console to build.
+## Run tests
 
-*Windows:* Double click the `HumbleLogging.sln` and build with
-Visual Studio.
+The first run downloads GoogleTest.
+
+```bash
+cmake -S . -B build -DBuildTests=ON
+cmake --build build --config Debug
+ctest --test-dir build -C Debug --output-on-failure
+```
 
 ## Build options
 
@@ -114,6 +118,8 @@ the `-D` parameter. You can append as many options as you want.
 
 **-DBuildShared=ON** `default=OFF`
 > Builds the library as static or shared library.
+> If you use the Windows DLL without its CMake target, you have to define
+> `HUMBLELOGGING_SHARED` in your project.
 
 **-DBuildTests=ON** `default=OFF`
 > Builds all sub projects in the `./tests/` folder, based on GTest.

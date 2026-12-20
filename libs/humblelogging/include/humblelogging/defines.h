@@ -2,11 +2,14 @@
 #define HL_DEFINES_H
 
 // DLL Import/Export macro
-#ifdef _WIN32
+// HUMBLELOGGING_SHARED: Defined for the DLL and everything which uses it.
+// HUMBLELOGGING_EXPORT: Only defined to build the DLL itself.
+// The CMake target sets both of them.
+#if defined(_WIN32) && defined(HUMBLELOGGING_SHARED)
 #if defined(HUMBLELOGGING_EXPORT)
 #define HUMBLE_EXPORT_API __declspec(dllexport)
 #else
-#define HUMBLE_EXPORT_API __declspec(dllexport)
+#define HUMBLE_EXPORT_API __declspec(dllimport)
 #endif
 #else
 #define HUMBLE_EXPORT_API
