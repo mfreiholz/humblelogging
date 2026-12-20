@@ -2,6 +2,7 @@
 #define HL_FILEAPPENDER_H
 
 #include "humblelogging/appender.h"
+#include <filesystem>
 #include <fstream>
 
 HL_NAMESPACE_BEGIN
@@ -20,7 +21,8 @@ public:
 		Opens the file-handle to `filename`.
 
 		\param[in] filename
-			Absolute file path.
+			Path to log file. A relative path is resolved immediately, later
+			changes of the working directory have no effect.
 		\param[in] immediate
 			If the `true` the output stream will be flushed with every call to `log(...)` - unbuffered.
 	*/
@@ -34,7 +36,7 @@ public:
 	void log(const LogEvent& logEvent) override;
 
 private:
-	std::string _filename;
+	std::filesystem::path _filename; // Absolute path.
 	std::ofstream _stream;
 	bool _immediate;
 };

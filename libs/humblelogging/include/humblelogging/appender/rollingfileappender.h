@@ -3,6 +3,7 @@
 
 #include "humblelogging/appender.h"
 #include <cinttypes>
+#include <filesystem>
 #include <fstream>
 
 HL_NAMESPACE_BEGIN
@@ -18,7 +19,8 @@ public:
 		Constructor.
 
 		\param[in] filename
-			Path to log file.
+			Path to log file. A relative path is resolved immediately, later
+			changes of the working directory have no effect.
 		\param[in] immediate
 			If enabled the log gets written to file immediately instead of using OS buffering.
 		\param[in] maxRoll
@@ -51,7 +53,7 @@ protected:
 	bool roll();
 
 private:
-	std::string _filename;
+	std::filesystem::path _filename; // Absolute path.
 	bool _immediate;
 	int _maxRoll;
 	uint64_t _maxFileSize;

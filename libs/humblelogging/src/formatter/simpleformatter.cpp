@@ -2,7 +2,7 @@
 #include "humblelogging/logevent.h"
 #include "humblelogging/loglevel.h"
 #include "../util/timeformat.h"
-#include <sstream>
+#include <string>
 
 HL_NAMESPACE_BEGIN
 
@@ -19,22 +19,28 @@ std::unique_ptr<Formatter> SimpleFormatter::clone() const
 
 std::string SimpleFormatter::format(const LogEvent& logEvent) const
 {
-	std::string logLevelString = LogLevel::resolveLogLevel(logEvent.getLogLevel());
-
-	std::stringstream ss;
-	ss
-		<< "[" << formatLocalTime(logEvent.getTime(), "%Y-%m-%d %H:%M:%S") << "]"
-		<< "[" << logEvent.getLoggerName() << "]"
-		<< "[" << logLevelString << "]"
-		<< "[pid=" << logEvent.getPid() << "]"
-		<< "[tid=" << logEvent.getTid() << "]"
-		<< "[file=" << LogEvent::fileName(logEvent.getFile()) << "]"
-		<< "[line=" << logEvent.getLine() << "]"
-		<< "[func=" << logEvent.getFunction() << "]"
-		<< " "
-		<< logEvent.getMessage()
-		<< "\n";
-	return ss.str(); // optional: std::move(ss.str())
+	std::string s;
+	s.reserve(128 + logEvent.getLoggerName().length() + logEvent.getFile().length() + logEvent.getFunction().length() + logEvent.getMessage().length());
+	s += "[";
+	s += formatLocalTime(logEvent.getTime(), "%Y-%m-%d %H:%M:%S");
+	s += "][";
+	s += logEvent.getLoggerName();
+	s += "][";
+	s += LogLevel::resolveLogLevel(logEvent.getLogLevel());
+	s += "][pid=";
+	s += std::to_string(logEvent.getPid());
+	s += "][tid=";
+	s += std::to_string(logEvent.getTid());
+	s += "][file=";
+	s += LogEvent::fileName(logEvent.getFile());
+	s += "][line=";
+	s += std::to_string(logEvent.getLine());
+	s += "][func=";
+	s += logEvent.getFunction();
+	s += "] ";
+	s += logEvent.getMessage();
+	s += "\n";
+	return s;
 }
 
 HL_NAMESPACE_END

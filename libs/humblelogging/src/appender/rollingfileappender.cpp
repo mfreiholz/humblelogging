@@ -1,11 +1,12 @@
 #include "humblelogging/appender/rollingfileappender.h"
 #include "humblelogging/formatter.h"
+#include "../util/filepath.h"
 
 HL_NAMESPACE_BEGIN
 
 RollingFileAppender::RollingFileAppender(const std::string& filename, bool immediate, int maxRoll, uint64_t maxFileSize)
 	: Appender()
-	, _filename(filename)
+	, _filename(makeAbsolute(filename))
 	, _immediate(immediate)
 	, _maxRoll(maxRoll)
 	, _maxFileSize(maxFileSize)
@@ -47,7 +48,7 @@ bool RollingFileAppender::roll()
 	}
 	if (!_stream.is_open())
 	{
-		_stream.open(_filename.c_str(), std::ios::out | std::ios::app | std::ios::ate);
+		_stream.open(_filename, std::ios::out | std::ios::app | std::ios::ate);
 		if (!_stream.is_open())
 		{
 			return false;
@@ -67,19 +68,25 @@ bool RollingFileAppender::roll()
 	_stream.flush();
 	_stream.close();
 
-	const auto rolledName = [this](int i) { return _filename + "." + std::to_string(i); };
+	std::error_code ec;
+	const auto rolledName = [this](int i) {
+		auto path = _filename;
+		path += "." + std::to_string(i);
+		return path;
+	};
 
 	std::ios::openmode reopenMode = std::ios::out | std::ios::app | std::ios::ate;
 	if (_maxRoll > 0)
 	{
 		// Drop the oldest, shift file.N-1 -> file.N ... file.1 -> file.2
-		std::remove(rolledName(_maxRoll).c_str());
+		std::filesystem::remove(rolledName(_maxRoll), ec);
 		for (int i = _maxRoll - 1; i >= 1; --i)
 		{
-			std::rename(rolledName(i).c_str(), rolledName(i + 1).c_str());
+			std::filesystem::rename(rolledName(i), rolledName(i + 1), ec);
 		}
 		// Current file -> file.1
-		if (std::rename(_filename.c_str(), rolledName(1).c_str()) == 0)
+		std::filesystem::rename(_filename, rolledName(1), ec);
+		if (!ec)
 		{
 			reopenMode = std::ios::out | std::ios::trunc;
 		}
@@ -92,7 +99,7 @@ bool RollingFileAppender::roll()
 		reopenMode = std::ios::out | std::ios::trunc;
 	}
 
-	_stream.open(_filename.c_str(), reopenMode);
+	_stream.open(_filename, reopenMode);
 	return _stream.is_open();
 }
 

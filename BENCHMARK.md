@@ -44,6 +44,19 @@ FILTER="File" ROUNDS=15 apps/benchmark/compare.sh HEAD worktree
 Only compare numbers of the same run. Pass the same version twice to see how
 much the results vary on your machine.
 
+### 2026-12-20: Logger name without mutex, SimpleFormatter without stringstream
+
+Same environment as below, median of 5 runs.
+
+Scenario | Threads | Before (`0e227aa`) | After
+---------|--------:|-------:|-----:
+Null appender | 1 | 22.67 | 30.30
+Null appender, printf-style | 1 | 8.08 | 9.95
+File, SimpleFormatter | 1 | 1.64 | 2.96
+Null appender | 4 | 11.65 | 36.06
+Null appender, printf-style | 4 | 9.24 | 22.44
+File, SimpleFormatter | 4 | 0.82 | 1.50
+
 ### 2026-12-17: Cached process and thread IDs, fewer string copies
 
 Same environment as below, median of 5 runs.

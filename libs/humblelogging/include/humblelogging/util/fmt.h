@@ -1,9 +1,17 @@
 #ifndef HL_FMT_H
 #define HL_FMT_H
 
-#include <memory>
-#include <stdio.h>
+#include "humblelogging/defines.h"
+#include <cstdarg>
+#include <cstdio>
 #include <string>
+
+// Lets the compiler check the parameters against the format string.
+#if defined(__GNUC__)
+#define HL_PRINTF_FORMAT(fmtIndex, argsIndex) __attribute__((format(printf, fmtIndex, argsIndex)))
+#else
+#define HL_PRINTF_FORMAT(fmtIndex, argsIndex)
+#endif
 
 HL_NAMESPACE_BEGIN
 
@@ -11,14 +19,31 @@ HL_NAMESPACE_BEGIN
 	Formats the given string "fmt", which is the first parameter,
 	with values from other paramteres.
 	See `printf()`, it shares same signatures.
+
+	\return Returns `fmt` itself, if it can not be formatted.
 */
-template<typename... Args>
-std::string strfmt(Args... args)
+HL_PRINTF_FORMAT(1, 2)
+inline std::string strfmt(const char* fmt, ...)
 {
-	const int size = snprintf(nullptr, 0, args...) + 1; // Extra space for '\0'
-	std::unique_ptr<char[]> buf(new char[size]);
-	snprintf(buf.get(), size, args...);
-	return std::string(buf.get(), buf.get() + size - 1); // We don't want the '\0' inside
+	va_list args;
+	va_start(args, fmt);
+	va_list argsCopy;
+	va_copy(argsCopy, args);
+	const int size = vsnprintf(nullptr, 0, fmt, argsCopy);
+	va_end(argsCopy);
+
+	std::string s;
+	if (size < 0)
+	{
+		s = fmt;
+	}
+	else
+	{
+		s.resize(static_cast<size_t>(size));
+		vsnprintf(&s[0], s.size() + 1, fmt, args); // Writes '\0' to `s[size]`, which is valid.
+	}
+	va_end(args);
+	return s;
 }
 
 HL_NAMESPACE_END

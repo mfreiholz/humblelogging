@@ -33,6 +33,7 @@ set(sources
 	${library_src_dir}/formatter/patternformatter.cpp
 	${library_src_dir}/util/patternconfigregistry.cpp
 	${library_src_dir}/util/processinfo.cpp
+	${library_src_dir}/util/filepath.h
 	${library_src_dir}/util/timeformat.h
 	${library_src_dir}/appender.cpp
 	${library_src_dir}/configuration.cpp

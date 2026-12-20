@@ -18,16 +18,8 @@ Logger::~Logger()
 	_appenders.clear();
 }
 
-Logger& Logger::setName(const std::string& name)
-{
-	std::lock_guard lock(_mutex);
-	_name = name;
-	return (*this);
-}
-
 const std::string& Logger::getName() const
 {
-	std::lock_guard lock(_mutex);
 	return _name;
 }
 

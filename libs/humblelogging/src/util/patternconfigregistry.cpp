@@ -23,6 +23,7 @@ PatternConfigRegistry::~PatternConfigRegistry()
 bool PatternConfigRegistry::loadFromFile(const std::string& filepath)
 {
 	std::ifstream in;
+	_ignoredLines.clear();
 	in.open(filepath.c_str(), std::ifstream::binary); // TODO Handle exception?
 	if (in.fail() || !in.is_open())
 	{
@@ -39,9 +40,16 @@ bool PatternConfigRegistry::loadFromString(const std::string& buffer)
 
 bool PatternConfigRegistry::load(std::istream& in)
 {
+	_ignoredLines.clear();
+
 	std::string line;
+	unsigned int lineNumber = 0;
+	const auto ignoreLine = [&]() {
+		_ignoredLines.push_back("line " + std::to_string(lineNumber) + ": " + line);
+	};
 	while (std::getline(in, line))
 	{
+		++lineNumber;
 		trim(line);
 
 		// Skip empty lines.
@@ -65,7 +73,8 @@ bool PatternConfigRegistry::load(std::istream& in)
 		std::size_t pos = std::string::npos;
 		if ((pos = line.find_last_of('=')) == std::string::npos)
 		{
-			continue; // Invalid line.
+			ignoreLine();
+			continue;
 		}
 		std::string key = line.substr(0, pos);
 		std::string value = line.substr(pos + 1);
@@ -84,15 +93,15 @@ bool PatternConfigRegistry::load(std::istream& in)
 			key = key.substr(0, pos);
 		}
 
-		if (key.find("logger.level") == 0)
+		// Unknown keys, missing patterns and unknown levels are ignored.
+		const int level = LogLevel::resolveLogLevel(value);
+		const bool validLevel = level != LogLevel::Off || value == "off";
+		if (key.find("logger.level") != 0 || pattern.empty() || !validLevel)
 		{
-			const int level = LogLevel::resolveLogLevel(value);
-			if (level == LogLevel::Off && value != "off")
-			{
-				continue; // Unknown level, e.g. a typo.
-			}
-			insert(pattern, level);
+			ignoreLine();
+			continue;
 		}
+		insert(pattern, level);
 	}
 	return true;
 }

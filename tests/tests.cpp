@@ -37,6 +37,50 @@ TEST(Util, func_strfmt)
 //	};
 //}
 
+TEST(Util, StrfmtSpecialCases)
+{
+	EXPECT_EQ(strfmt("100%%"), "100%");
+	EXPECT_EQ(strfmt("%s", ""), "");
+	EXPECT_EQ(strfmt("%s|%d", std::string(5000, 'x').c_str(), 42), std::string(5000, 'x') + "|42");
+#ifndef _WIN32
+	// Not a valid character: Must not throw.
+	EXPECT_EQ(strfmt("%lc", static_cast<wint_t>(0x110000)), "%lc");
+#endif
+}
+
+TEST(Configuration, IgnoredLines)
+{
+	Configuration config;
+	ASSERT_TRUE(config.loadFromString(
+		"# Comment\n"
+		"\n"
+		"logger.level(*)=inof\n"
+		"logger.level=info\n"
+		"logger.level(a)=off\n"
+		"no assignment\r\n"
+		"unknown.key(a)=info\n"));
+	const std::vector<std::string> expected = {
+		"line 3: logger.level(*)=inof",
+		"line 4: logger.level=info",
+		"line 6: no assignment",
+		"line 7: unknown.key(a)=info"};
+	EXPECT_EQ(config.getIgnoredLines(), expected);
+
+	// Only contains lines of the last call.
+	ASSERT_TRUE(config.loadFromString("logger.level(*)=info\n"));
+	EXPECT_TRUE(config.getIgnoredLines().empty());
+}
+
+TEST(SimpleFormatter, Format)
+{
+	const LogEvent ev("name", LogLevel::Info, "msg", 42, "/path/to/file.cpp", "func");
+	const std::string s = SimpleFormatter().format(ev);
+	// Skips the timestamp "[YYYY-MM-DD hh:mm:ss]".
+	ASSERT_GT(s.length(), 21u);
+	EXPECT_EQ(s[0], '[');
+	EXPECT_EQ(s.substr(20), "][name][info][pid=" + std::to_string(ev.getPid()) + "][tid=" + std::to_string(ev.getTid()) + "][file=file.cpp][line=42][func=func] msg\n");
+}
+
 TEST(Util, PatternConfigRegistryTest)
 {
 	PatternConfigRegistry reg;
@@ -218,6 +262,24 @@ TEST(Factory, NewLoggerGetsRegisteredAppenders)
 	ASSERT_NE(appender->last.find("x"), std::string::npos);
 }
 
+// Changes the working directory and restores it at the end of the scope.
+class WorkingDirectory
+{
+public:
+	explicit WorkingDirectory(const std::filesystem::path& dir)
+		: _old(std::filesystem::current_path())
+	{
+		std::filesystem::current_path(dir);
+	}
+	~WorkingDirectory()
+	{
+		std::filesystem::current_path(_old);
+	}
+
+private:
+	std::filesystem::path _old;
+};
+
 #ifndef _WIN32
 // Simulates a full disk with a file size limit and removes the limit again.
 template<typename AppenderType>
@@ -226,7 +288,10 @@ static void testRecoversAfterWriteError(bool immediate)
 	const auto path = std::filesystem::temp_directory_path() / ("humblelogging_recover_" + std::to_string(getpid()) + ".log");
 	std::filesystem::remove(path);
 	{
-		AppenderType appender(path.string(), immediate);
+		// The relative path must still work after the directory has changed.
+		const WorkingDirectory dir(path.parent_path());
+		AppenderType appender(path.filename().string(), immediate);
+		const WorkingDirectory otherDir(path.root_path());
 		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
 		const LogEvent during("test", LogLevel::Info, std::string(100, 'x'), 1, "file", "func");
 		const LogEvent after("test", LogLevel::Info, "after", 1, "file", "func");
@@ -403,6 +468,26 @@ TEST(Util, ProcessInfoAfterFork)
 	ASSERT_EQ(WEXITSTATUS(status), 0);
 }
 #endif
+
+TEST(RollingFileAppender, RelativePathAfterDirectoryChange)
+{
+	const auto root = std::filesystem::temp_directory_path() / "humblelogging_relative";
+	std::filesystem::remove_all(root);
+	std::filesystem::create_directories(root / "logs");
+	std::filesystem::create_directories(root / "other");
+	{
+		const WorkingDirectory dir(root / "logs");
+		RollingFileAppender appender("roll.log", true, 2, 10);
+		const WorkingDirectory otherDir(root / "other");
+		for (int i = 0; i < 4; ++i)
+			appender.log(LogEvent("test", LogLevel::Info, "message", 1, "file", "func"));
+	}
+	EXPECT_TRUE(std::filesystem::exists(root / "logs" / "roll.log"));
+	EXPECT_TRUE(std::filesystem::exists(root / "logs" / "roll.log.1"));
+	EXPECT_TRUE(std::filesystem::exists(root / "logs" / "roll.log.2"));
+	EXPECT_TRUE(std::filesystem::is_empty(root / "other"));
+	std::filesystem::remove_all(root);
+}
 
 int main(int argc, char** argv)
 {

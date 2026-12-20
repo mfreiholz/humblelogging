@@ -42,8 +42,7 @@
 	{                                                                                       \
 		if (L->wouldLog(LL))                                                                \
 		{                                                                                   \
-			const std::string fmtstr = HL_NS::strfmt(__VA_ARGS__);                          \
-			HL_NS::LogEvent le(L->getName(), LL, fmtstr, __LINE__, __FILE__, __FUNCNAME__); \
+			HL_NS::LogEvent le(L->getName(), LL, HL_NS::strfmt(__VA_ARGS__), __LINE__, __FILE__, __FUNCNAME__); \
 			L->log(le);                                                                     \
 		}                                                                                   \
 	} while (false)

@@ -22,7 +22,6 @@ public:
 	Logger& operator=(const Logger&) = delete;
 	~Logger();
 
-	Logger& setName(const std::string& name);
 	const std::string& getName() const;
 
 	Logger& setLogLevel(int level);
@@ -39,9 +38,10 @@ private:
 	mutable std::mutex _mutex;
 
 	/*
-		Name of this logger
+		Name of this logger.
+		It never changes, so it can be read without lock.
 	*/
-	std::string _name;
+	const std::string _name;
 
 	/*
 		Log level of this logger.

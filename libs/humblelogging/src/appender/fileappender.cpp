@@ -1,15 +1,16 @@
 #include "humblelogging/appender/fileappender.h"
 #include "humblelogging/formatter.h"
+#include "../util/filepath.h"
 
 HL_NAMESPACE_BEGIN
 
 FileAppender::FileAppender(const std::string& filename, bool immediate)
 	: Appender()
-	, _filename(filename)
+	, _filename(makeAbsolute(filename))
 	, _stream()
 	, _immediate(immediate)
 {
-	_stream.open(_filename.c_str(), std::ios::out | std::ios::app);
+	_stream.open(_filename, std::ios::out | std::ios::app);
 }
 
 FileAppender::~FileAppender()
@@ -31,7 +32,7 @@ void FileAppender::log(const LogEvent& logEvent)
 	{
 		_stream.close();
 		_stream.clear();
-		_stream.open(_filename.c_str(), std::ios::out | std::ios::app);
+		_stream.open(_filename, std::ios::out | std::ios::app);
 	}
 
 	if (_stream.is_open())

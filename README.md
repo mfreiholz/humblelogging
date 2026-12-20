@@ -11,21 +11,16 @@ __Do NOT use `main` branch for productivity!__
 
 # Documentation
 
-- [Features](#)
-	- [Built-in Appenders](#)
-	- [Built-in Formatters](#)
-- [Build & Installation](#)
-	- [Build from source](#)
-	- [Build options](#)
-- [Tutorial](#)
-	- [Creating a test project](#)
-	- [Configure by file](#)
-	- [Using custom log output format](#)
-- [Benchmarks](#)
-	- [Submit your benchmark](#)
-	- [Existing benchmarks](#)
-- [Download](#)
-- [Feedback & Contribute](#)
+- [Features](#features)
+	- [Built-in Appenders](#built-in-appenders)
+	- [Built-in Formatters](#built-in-formatters)
+- [Build & Installation](#build--installation)
+	- [Build from source](#build-from-source)
+	- [Run tests](#run-tests)
+	- [Build options](#build-options)
+- [Usage](#usage)
+- [Benchmarks](BENCHMARK.md)
+- [Contribute & Feedback](#contribute--feedback)
 
 
 # Features
@@ -134,6 +129,16 @@ the `-D` parameter. You can append as many options as you want.
 # Usage
 
 See `./apps/basic_example` for a working example.
+
+Invalid lines in a configuration are ignored. Use `getIgnoredLines()` to find
+typos:
+
+```cpp
+auto config = std::make_unique<Configuration>();
+config->loadFromFile("logging.conf");
+for (const auto& line : config->getIgnoredLines())
+	std::cerr << "Ignored: " << line << "\n";
+```
 
 # Contribute & Feedback
 

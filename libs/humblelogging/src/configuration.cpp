@@ -33,6 +33,11 @@ bool Configuration::loadFromString(const std::string& buffer)
 	return _registry.loadFromString(buffer);
 }
 
+const std::vector<std::string>& Configuration::getIgnoredLines() const
+{
+	return _registry.getIgnoredLines();
+}
+
 int Configuration::getLogLevel(Logger* logger, Appender*) const
 {
 	return _registry.getLogLevel(logger->getName());

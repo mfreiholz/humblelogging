@@ -1,9 +1,10 @@
 #ifndef HL_CONFIGURATION_H
 #define HL_CONFIGURATION_H
 
-#include "humblelogging/configuration.h"
+#include "humblelogging/defines.h"
 #include "humblelogging/util/patternconfigregistry.h"
 #include <string>
+#include <vector>
 
 HL_NAMESPACE_BEGIN
 
@@ -27,7 +28,7 @@ class Appender;
 	logger.level(core.network.tcp*)=debug
 	```
 	Valid values for LOG-LEVEL: `off`, `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `all`
-	Lines with any other value are ignored.
+	Lines with any other value are ignored, see `getIgnoredLines()`.
 */
 class HUMBLE_EXPORT_API Configuration final
 {
@@ -61,6 +62,14 @@ public:
 			String formatted in config-file format.
 	*/
 	bool loadFromString(const std::string& buffer);
+
+	/*
+		Gets all lines which have been ignored by the last `load...()` call,
+		because they are invalid. Use it to find typos in the configuration.
+
+		\return List of lines with line number, e.g. "line 3: logger.level(*)=inof"
+	*/
+	const std::vector<std::string>& getIgnoredLines() const;
 
 	/*
 		Gets the log level for a specific logger/appender pair.
