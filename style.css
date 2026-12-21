@@ -271,7 +271,7 @@ table.compact td:first-child { width: 1%; white-space: nowrap; }
 .bench { margin: 1.25rem 0; display: grid; gap: 0.55rem; }
 .bench .row {
 	display: grid;
-	grid-template-columns: 13rem 1fr 3rem;
+	grid-template-columns: 15rem 1fr 3rem;
 	align-items: center;
 	gap: 0.75rem;
 	font-size: 0.93rem;
@@ -281,7 +281,7 @@ table.compact td:first-child { width: 1%; white-space: nowrap; }
 	height: 0.9rem;
 	border-radius: 4px;
 	background: var(--accent);
-	width: calc(var(--v) / 36.06 * 100%);
+	width: calc(var(--v) / var(--max, 36.06) * 100%);
 	min-width: 3px;
 }
 .bench .value { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }

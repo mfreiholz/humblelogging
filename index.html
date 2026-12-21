@@ -4,7 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>HumbleLogging: a lightweight, fast C++17 logging library</title>
-	<meta name="description" content="HumbleLogging is a lightweight, dependency-free C++17 logging library: fast, thread-safe, configurable at runtime and easy to extend.">
+	<meta name="description" content="HumbleLogging is a lightweight, dependency-free C++17 logging library: fast, thread-safe, asynchronous if needed, configurable at runtime and easy to extend.">
 	<link rel="icon" type="image/png" href="logo.png">
 	<link rel="stylesheet" href="style.css">
 </head>
@@ -29,7 +29,7 @@
 			<a class="button" href="https://github.com/mfreiholz/humblelogging">View on GitHub</a>
 		</div>
 		<p class="meta">
-			Latest release <a href="https://github.com/mfreiholz/humblelogging/tree/v5.0.0"><strong>v5.0.0</strong></a>
+			Latest release <a href="https://github.com/mfreiholz/humblelogging/releases/tag/v5.1.0"><strong>v5.1.0</strong></a>
 			· <a href="https://github.com/mfreiholz/humblelogging/blob/main/LICENSE">Beerware license</a>
 			· <a href="https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml"><img src="https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" height="20"></a>
 		</p>
@@ -45,7 +45,7 @@
 	</div>
 	<div class="feature">
 		<h3>Fast</h3>
-		<p>About 30 million events per second on one thread. A disabled log level costs about a nanosecond.</p>
+		<p>Millions of events per second. A disabled log level costs about a nanosecond, and messages are only built when they are logged.</p>
 	</div>
 	<div class="feature">
 		<h3>Thread-safe</h3>
@@ -60,6 +60,18 @@
 		<p>Write your own appender or formatter by implementing one function.</p>
 	</div>
 	<div class="feature">
+		<h3>Asynchronous</h3>
+		<p>Optionally write in a background thread, so logging threads never wait for the disk.</p>
+	</div>
+	<div class="feature">
+		<h3>Flexible outputs</h3>
+		<p>Console with colors, files rolled by size or by day, a level and flush rule per output.</p>
+	</div>
+	<div class="feature">
+		<h3>Modern formatting</h3>
+		<p><code>printf()</code> style, or type-safe <code>{}</code> with C++20. Timestamps with milliseconds or microseconds.</p>
+	</div>
+	<div class="feature">
 		<h3>Portable</h3>
 		<p>Tested on Linux, macOS and Windows with GCC, Clang, MSVC and MinGW.</p>
 	</div>
@@ -72,26 +84,26 @@
 	<div class="tabs" role="tablist">
 		<button role="tab" aria-selected="true" data-tab="fetch">FetchContent</button>
 		<button role="tab" aria-selected="false" data-tab="sub">add_subdirectory</button>
-		<button role="tab" aria-selected="false" data-tab="pkg">find_package <span class="since">5.1</span></button>
+		<button role="tab" aria-selected="false" data-tab="pkg">find_package</button>
 	</div>
 	<div class="tab-panel" data-panel="fetch">
 <pre><code>include(FetchContent)
 FetchContent_Declare(
 	humblelogging
 	GIT_REPOSITORY https://github.com/mfreiholz/humblelogging.git
-	GIT_TAG v5.0.0
+	GIT_TAG v5.1.0
 )
 set(BuildApps OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(humblelogging)
 
-target_link_libraries(myapp PRIVATE humblelogging)</code></pre>
+target_link_libraries(myapp PRIVATE humblelogging::humblelogging)</code></pre>
 	</div>
 	<div class="tab-panel" data-panel="sub" hidden>
 <pre><code><span class="c"># With a copy of the sources, e.g. a git submodule.</span>
 set(BuildApps OFF)
 add_subdirectory(thirdparty/humblelogging)
 
-target_link_libraries(myapp PRIVATE humblelogging)</code></pre>
+target_link_libraries(myapp PRIVATE humblelogging::humblelogging)</code></pre>
 	</div>
 	<div class="tab-panel" data-panel="pkg" hidden>
 <pre><code><span class="c"># After: cmake --install build --prefix /path/to/install</span>
@@ -120,7 +132,7 @@ int main()
 }</code></pre>
 
 	<h3>Output</h3>
-<pre class="output"><code>[2026-12-20 22:42:30][app.main][info][pid=14019][tid=14019][file=main.cpp][line=13][func=int main()] Application started</code></pre>
+<pre class="output"><code>[2026-12-21 22:42:30.388][app.main][info][pid=14019][tid=14019][file=main.cpp][line=13][func=int main()] Application started</code></pre>
 </section>
 
 <section id="usage">
@@ -133,6 +145,7 @@ int main()
 		<tbody>
 			<tr><td><code>HL_FATAL</code> <code>HL_ERROR</code> <code>HL_WARN</code><br><code>HL_INFO</code> <code>HL_DEBUG</code> <code>HL_TRACE</code></td><td>Logs a message on this level.</td></tr>
 			<tr><td><code>HL_INFO_F(logger, "%d items", n)</code></td><td>The same with <code>printf()</code> syntax. GCC and Clang check the arguments against the format.</td></tr>
+			<tr><td><code>HL_INFO_FMT(logger, "{} items", n)</code></td><td>The same with the type-safe <code>{}</code> syntax of <code>std::format()</code>. Needs C++20.</td></tr>
 			<tr><td><code>HL_IF_DEBUG(logger)</code></td><td><code>true</code> if the logger would log on this level.</td></tr>
 		</tbody>
 	</table>
@@ -165,8 +178,7 @@ Factory::getInstance().setConfiguration(std::move(config));</code></pre>
 	<div class="cards">
 		<div class="card">
 			<h4>ConsoleAppender</h4>
-			<p>Writes to <code>stdout</code>.</p>
-			<p class="new"><span class="since">5.1</span> Also <code>stderr</code>, and colors by level for terminals. Respects <a href="https://no-color.org"><code>NO_COLOR</code></a>.</p>
+			<p>Writes to <code>stdout</code> or <code>stderr</code>, optionally colored by level. Respects <a href="https://no-color.org"><code>NO_COLOR</code></a>.</p>
 		</div>
 		<div class="card">
 			<h4>FileAppender</h4>
@@ -177,16 +189,32 @@ Factory::getInstance().setConfiguration(std::move(config));</code></pre>
 			<p>Rolls the file at a size limit: <code>app.log</code>, <code>app.log.1</code>, … Size and number of files are configurable.</p>
 		</div>
 		<div class="card">
+			<h4>DailyFileAppender</h4>
+			<p>One file per day, e.g. <code>app.2026-12-21.log</code>. Deletes files older than the days you want to keep.</p>
+		</div>
+		<div class="card">
+			<h4>AsyncAppender</h4>
+			<p>Wraps any appender and writes its events in a background thread. Waits or drops events when its queue is full.</p>
+		</div>
+		<div class="card">
 			<h4>NullAppender</h4>
 			<p>Discards everything. Useful to measure the cost of logging itself.</p>
 		</div>
 	</div>
-<pre><code>fac.registerAppender(std::make_shared&lt;FileAppender&gt;("app.log"));
-fac.registerAppender(std::make_shared&lt;RollingFileAppender&gt;("app.log", false, 5, 10 * 1024 * 1024));
+<pre><code><span class="c">// Warnings and errors to stderr, in color if it is a terminal.</span>
+auto console = std::make_shared&lt;ConsoleAppender&gt;(
+	ConsoleAppender::Stream::StdErr, ConsoleAppender::Colors::Auto);
+console-&gt;setLogLevel(LogLevel::Warn);
+fac.registerAppender(console);
 
-<span class="c">// Since 5.1</span>
-fac.registerAppender(std::make_shared&lt;ConsoleAppender&gt;(
-	ConsoleAppender::Stream::StdErr, ConsoleAppender::Colors::Auto));</code></pre>
+<span class="c">// Everything into one file per day, the last 7 days, written in the background.</span>
+auto daily = std::make_shared&lt;DailyFileAppender&gt;("logs/app.log", false, 7);
+daily-&gt;setFlushLevel(LogLevel::Error);   <span class="c">// On disk right after errors.</span>
+fac.registerAppender(std::make_shared&lt;AsyncAppender&gt;(daily));
+
+<span class="c">// Before the program ends: wait until everything is written.</span>
+fac.flush();</code></pre>
+	<p>Every appender has its own log level in addition to the level of the logger. Other appenders: <code>FileAppender("app.log")</code> and <code>RollingFileAppender("app.log", false, 5, 10 * 1024 * 1024)</code>.</p>
 
 	<h3 id="format">Message format</h3>
 	<p><code>SimpleFormatter</code> is the default. <code>PatternFormatter</code> uses placeholders:</p>
@@ -194,6 +222,7 @@ fac.registerAppender(std::make_shared&lt;ConsoleAppender&gt;(
 	<table class="compact">
 		<tbody>
 			<tr><td><code>%date</code></td><td>Date and time, <code>%Y-%m-%d %H:%M:%S</code> by default (<code>strftime()</code> syntax)</td></tr>
+			<tr><td><code>%f3</code> <code>%f6</code></td><td>Milliseconds or microseconds, e.g. <code>%date.%f3</code></td></tr>
 			<tr><td><code>%lls</code></td><td>Log level, e.g. <code>info</code></td></tr>
 			<tr><td><code>%name</code></td><td>Logger name</td></tr>
 			<tr><td><code>%m</code></td><td>Message</td></tr>
@@ -219,15 +248,17 @@ public:
 
 <section id="performance">
 	<h2>Performance</h2>
-	<p>Million log events per second, median of 5 runs, Release build on Linux.</p>
-	<div class="bench">
-		<div class="row"><span class="label">NullAppender, 4 threads</span><span class="bar" style="--v: 36.06"></span><span class="value">36.1</span></div>
-		<div class="row"><span class="label">NullAppender, 1 thread</span><span class="bar" style="--v: 30.30"></span><span class="value">30.3</span></div>
-		<div class="row"><span class="label">printf-style, 4 threads</span><span class="bar" style="--v: 22.44"></span><span class="value">22.4</span></div>
-		<div class="row"><span class="label">printf-style, 1 thread</span><span class="bar" style="--v: 9.95"></span><span class="value">10.0</span></div>
-		<div class="row"><span class="label">File, 1 thread</span><span class="bar" style="--v: 2.96"></span><span class="value">3.0</span></div>
-		<div class="row"><span class="label">File, 4 threads</span><span class="bar" style="--v: 1.50"></span><span class="value">1.5</span></div>
+	<p>Million log events per second, median of 3 runs, Release build on Linux, version 5.1.0.</p>
+	<div class="bench" style="--max: 31.62">
+		<div class="row"><span class="label">NullAppender, 4 threads</span><span class="bar" style="--v: 31.62"></span><span class="value">31.6</span></div>
+		<div class="row"><span class="label">NullAppender, 1 thread</span><span class="bar" style="--v: 18.65"></span><span class="value">18.6</span></div>
+		<div class="row"><span class="label">printf-style, 4 threads</span><span class="bar" style="--v: 22.65"></span><span class="value">22.6</span></div>
+		<div class="row"><span class="label">printf-style, 1 thread</span><span class="bar" style="--v: 8.49"></span><span class="value">8.5</span></div>
+		<div class="row"><span class="label">File, 1 thread</span><span class="bar" style="--v: 2.62"></span><span class="value">2.6</span></div>
+		<div class="row"><span class="label">AsyncAppender + file, 4 threads</span><span class="bar" style="--v: 2.57"></span><span class="value">2.6</span></div>
+		<div class="row"><span class="label">File, 4 threads</span><span class="bar" style="--v: 1.37"></span><span class="value">1.4</span></div>
 	</div>
+	<p>With 4 threads, the AsyncAppender writes to a file almost twice as fast as the FileAppender alone.</p>
 	<p>See <a href="https://github.com/mfreiholz/humblelogging/blob/main/BENCHMARK.md">BENCHMARK.md</a> for all results and how to compare versions on your machine.</p>
 </section>
 
@@ -249,7 +280,14 @@ ctest --test-dir build -C Release --output-on-failure</code></pre>
 </section>
 
 <section id="upgrade">
-	<h2>Upgrading from 4.x</h2>
+	<h2>Upgrading</h2>
+	<h3>From 5.0 to 5.1</h3>
+	<ul>
+		<li><code>SimpleFormatter</code> adds milliseconds to the time, e.g. <code>[2026-12-21 12:00:00.042]</code>.</li>
+		<li>Code using the shared library must be recompiled. Its file name now contains the version, e.g. <code>libhumblelogging.so.5.1</code>.</li>
+		<li>The library no longer disables the MSVC warning C4996 in your code.</li>
+	</ul>
+	<h3>From 4.x to 5.0</h3>
 	<ul>
 		<li><code>Logger::setName()</code> and <code>humblelogging/util/ternarytree.h</code> were removed.</li>
 		<li>Code using the library must be recompiled.</li>
