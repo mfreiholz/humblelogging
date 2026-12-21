@@ -71,6 +71,15 @@ target_include_directories(
 
 target_compile_features(${library_name} PUBLIC cxx_std_17)
 
+# Minor versions may change the size of classes, so programs must not load a
+# shared library of another minor version.
+set_target_properties(
+	${library_name}
+	PROPERTIES
+		VERSION ${humblelogging_VERSION}
+		SOVERSION ${humblelogging_VERSION_MAJOR}.${humblelogging_VERSION_MINOR}
+)
+
 find_package(Threads REQUIRED)
 target_link_libraries(${library_name} PUBLIC Threads::Threads)
 

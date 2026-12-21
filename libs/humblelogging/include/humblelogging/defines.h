@@ -15,14 +15,26 @@
 #define HUMBLE_EXPORT_API
 #endif
 
+// Disables MSVC warning 4251 (private STL members of exported classes) for the
+// code of the library only. Projects which include it keep their own settings.
+#if defined(_MSC_VER)
+#define HL_WARNINGS_PUSH __pragma(warning(push)) __pragma(warning(disable : 4251))
+#define HL_WARNINGS_POP __pragma(warning(pop))
+#else
+#define HL_WARNINGS_PUSH
+#define HL_WARNINGS_POP
+#endif
+
 // Namespace defines
 #define HL_NAMESPACE_BEGIN \
+	HL_WARNINGS_PUSH       \
 	namespace humble {     \
 	namespace logging {
 
 #define HL_NAMESPACE_END \
 	}                    \
-	}
+	}                    \
+	HL_WARNINGS_POP
 
 // Namespace usages
 #define HL_NS \
@@ -31,12 +43,6 @@
 // Disable copy constructor.
 #define HUMBLE_DISABLE_COPY(Class) \
 	Class(const Class& other);
-
-// Disable warning on MSVC
-#ifdef _MSC_VER
-#pragma warning(disable : 4251)
-#pragma warning(disable : 4996) // sprintf => sprintf_s
-#endif
 
 // Function name for LogEvent
 #if defined(_MSC_VER)

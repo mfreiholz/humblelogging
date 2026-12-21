@@ -8,3 +8,10 @@ find_package(humblelogging 5 REQUIRED CONFIG)
 
 add_executable(package_test main.cpp)
 target_link_libraries(package_test PRIVATE humblelogging::humblelogging)
+
+# The public headers must not cause warnings in other projects.
+if(MSVC)
+	target_compile_options(package_test PRIVATE /W3 /WX)
+else()
+	target_compile_options(package_test PRIVATE -Wall -Wextra -pedantic -Werror)
+endif()
