@@ -23,6 +23,8 @@ std::string SimpleFormatter::format(const LogEvent& logEvent) const
 	s.reserve(128 + logEvent.getLoggerName().length() + logEvent.getFile().length() + logEvent.getFunction().length() + logEvent.getMessage().length());
 	s += "[";
 	s += formatLocalTime(logEvent.getTime(), "%Y-%m-%d %H:%M:%S");
+	s += ".";
+	s += formatMilliseconds(logEvent.getMicroseconds());
 	s += "][";
 	s += logEvent.getLoggerName();
 	s += "][";

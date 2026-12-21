@@ -63,6 +63,10 @@ std::string PatternFormatter::format(const LogEvent& logEvent) const
 			s += logEvent.getFunction();
 		else if (consume("%date"))
 			s += formatLocalTime(logEvent.getTime(), _timePattern.c_str());
+		else if (consume("%f3"))
+			s += formatMilliseconds(logEvent.getMicroseconds());
+		else if (consume("%f6"))
+			s += formatMicroseconds(logEvent.getMicroseconds());
 		else if (consume("%m"))
 			s += logEvent.getMessage();
 		else

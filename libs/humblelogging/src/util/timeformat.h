@@ -25,5 +25,24 @@ inline std::string formatLocalTime(const time_t& time, const char* pattern)
 	return std::string(buff, strftime(buff, sizeof(buff), pattern, &timeinfo));
 }
 
+/*
+	Formats the milliseconds of `microseconds` with leading zeros, e.g. "007".
+*/
+inline std::string formatMilliseconds(int microseconds)
+{
+	const int ms = microseconds / 1000;
+	const char digits[] = {static_cast<char>('0' + ms / 100), static_cast<char>('0' + ms / 10 % 10), static_cast<char>('0' + ms % 10)};
+	return std::string(digits, sizeof(digits));
+}
+
+/*
+	Formats `microseconds` with leading zeros, e.g. "007042".
+*/
+inline std::string formatMicroseconds(int microseconds)
+{
+	std::string s = std::to_string(microseconds);
+	return s.length() < 6 ? std::string(6 - s.length(), '0') + s : s;
+}
+
 HL_NAMESPACE_END
 #endif

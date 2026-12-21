@@ -103,4 +103,10 @@ bool RollingFileAppender::roll()
 	return _stream.is_open();
 }
 
+void RollingFileAppender::flush()
+{
+	std::lock_guard lock(Appender::_mutex);
+	_stream.flush();
+}
+
 HL_NAMESPACE_END

@@ -117,4 +117,10 @@ void ConsoleAppender::log(const LogEvent& logEvent)
 	_out << text;
 }
 
+void ConsoleAppender::flush()
+{
+	std::lock_guard lock(_mutex);
+	_out.flush();
+}
+
 HL_NAMESPACE_END

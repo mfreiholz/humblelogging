@@ -44,6 +44,29 @@ FILTER="File" ROUNDS=15 apps/benchmark/compare.sh HEAD worktree
 Only compare numbers of the same run. Pass the same version twice to see how
 much the results vary on your machine.
 
+### 2026-12-21: Microseconds, appender levels, flush, daily files, async
+
+Same environment as below, median of 3 runs. Since this version the
+benchmark includes the time of `Factory::flush()` after the last event.
+
+Scenario | Threads | Before (`25d24d1`) | After
+---------|--------:|-------:|-----:
+Null appender | 1 | 30.20 | 18.65
+Null appender, printf-style | 1 | 9.84 | 8.49
+File, SimpleFormatter | 1 | 2.85 | 2.62
+Daily file, SimpleFormatter | 1 | - | 2.68
+Async file, SimpleFormatter | 1 | - | 2.80
+Null appender | 4 | 35.71 | 31.62
+File, SimpleFormatter | 4 | 1.48 | 1.37
+Daily file, SimpleFormatter | 4 | - | 1.37
+Async file, SimpleFormatter | 4 | - | 2.57
+
+The time with microseconds (`std::chrono::system_clock::now()`, about 19 ns)
+costs more than whole seconds (`time()`, about 1 ns). This is most visible
+with the NullAppender; real outputs lose about 8%. With 4 threads, the
+AsyncAppender writes to a file almost twice as fast as a FileAppender,
+because the logging threads no longer wait for each other while writing.
+
 ### 2026-12-20: Logger name without mutex, SimpleFormatter without stringstream
 
 Same environment as below, median of 5 runs.

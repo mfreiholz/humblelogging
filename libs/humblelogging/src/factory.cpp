@@ -65,6 +65,18 @@ void Factory::registerAppender(std::shared_ptr<Appender> appender)
 	}
 }
 
+void Factory::flush()
+{
+	// Flushing may take a while and must not block other threads.
+	std::unique_lock lock(_mutex);
+	const auto appenders = _appenders;
+	lock.unlock();
+	for (const auto& appender : appenders)
+	{
+		appender->flush();
+	}
+}
+
 std::shared_ptr<Logger> Factory::getLogger(const std::string& name)
 {
 	std::lock_guard lock(_mutex);

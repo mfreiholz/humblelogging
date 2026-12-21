@@ -21,6 +21,8 @@ HL_NAMESPACE_BEGIN
 		%file     = Absolute file path during compile time.
 		%func     = Signature of the current function.
 		%date     = Log date time (format=2013-12-24 12:46:00)
+		%f3       = Milliseconds of the log time, 3 digits. E.g. "%date.%f3"
+		%f6       = Microseconds of the log time, 6 digits. E.g. "%date.%f6"
 
 	A nice pattern to open it as .tab/.csv file would be:
 		%date\t%lls\t%name\t%filename:%line\t%m\n

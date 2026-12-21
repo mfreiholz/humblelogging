@@ -1,4 +1,8 @@
 #include "humblelogging/humblelogging.h"
+// Older versions of the library are benchmarked with this file, too.
+#if __has_include("humblelogging/appender/asyncappender.h")
+#define HAS_ASYNC_APPENDER
+#endif
 #include <chrono>
 #include <cinttypes>
 #include <condition_variable>
@@ -45,7 +49,7 @@ static void logEvents()
 	level = all
 
   Possible values for "appender":
-  none, null, console, file, rfile
+  none, null, console, file, rfile, daily (since 5.1), async (file, since 5.1)
 
   Possible values for "formatter":
   simple, pattern
@@ -92,6 +96,17 @@ int main(int argc, char** argv)
 		fac.registerAppender(std::make_shared<FileAppender>("humble.log", false));
 	else if (appender == "rfile")
 		fac.registerAppender(std::make_shared<RollingFileAppender>("humble-rolling.log", false, 5, 1024L * 1024L));
+#ifdef HAS_ASYNC_APPENDER
+	else if (appender == "daily")
+		fac.registerAppender(std::make_shared<DailyFileAppender>("humble-daily.log", false));
+	else if (appender == "async")
+		fac.registerAppender(std::make_shared<AsyncAppender>(std::make_shared<FileAppender>("humble.log", false)));
+#endif
+	else if (appender != "none")
+	{
+		fprintf(stderr, "Unknown appender: %s\n", appender.c_str());
+		return 2;
+	}
 
 	printf("\n");
 	printf("Setup\n");
@@ -134,6 +149,10 @@ int main(int argc, char** argv)
 	condition.notify_all();
 	for (auto& worker : workers)
 		worker.join();
+#ifdef HAS_ASYNC_APPENDER
+	// Includes the time to write queued events.
+	fac.flush();
+#endif
 	const auto endedAt = std::chrono::steady_clock::now();
 
 	// Prepare result.

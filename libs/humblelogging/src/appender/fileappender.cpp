@@ -45,4 +45,10 @@ void FileAppender::log(const LogEvent& logEvent)
 	}
 }
 
+void FileAppender::flush()
+{
+	std::lock_guard lock(Appender::_mutex);
+	_stream.flush();
+}
+
 HL_NAMESPACE_END

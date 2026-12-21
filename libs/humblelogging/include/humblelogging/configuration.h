@@ -77,7 +77,7 @@ public:
 		\param logger
 			The Logger instance.
 		\param appender
-			Not implemented yet! May be useful for later.
+			Not used. See `Appender::setLogLevel()` for the level of an Appender.
 	*/
 	int getLogLevel(Logger* logger, Appender* appender = 0) const;
 
@@ -87,7 +87,7 @@ public:
 		\param loggerName
 			Name of the Logger.
 		\param appender
-			Not implemented yet! May be useful for later.
+			Not used. See `Appender::setLogLevel()` for the level of an Appender.
 	*/
 	int getLogLevel(const std::string& loggerName, Appender* appender = 0) const;
 

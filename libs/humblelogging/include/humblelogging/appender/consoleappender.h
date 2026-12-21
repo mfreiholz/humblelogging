@@ -35,6 +35,7 @@ public:
 	explicit ConsoleAppender(Stream stream = Stream::StdOut, Colors colors = Colors::Never);
 
 	void log(const LogEvent& logEvent) override;
+	void flush() override;
 
 private:
 	std::ostream& _out;

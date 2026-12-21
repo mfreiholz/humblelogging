@@ -6,7 +6,9 @@ set(library_include_dir ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(library_src_dir ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 set(headers
+	${library_include_dir}/${library_name}/appender/asyncappender.h
 	${library_include_dir}/${library_name}/appender/consoleappender.h
+	${library_include_dir}/${library_name}/appender/dailyfileappender.h
 	${library_include_dir}/${library_name}/appender/fileappender.h
 	${library_include_dir}/${library_name}/appender/nullappender.h
 	${library_include_dir}/${library_name}/appender/rollingfileappender.h
@@ -28,7 +30,9 @@ set(headers
 )
 
 set(sources
+	${library_src_dir}/appender/asyncappender.cpp
 	${library_src_dir}/appender/consoleappender.cpp
+	${library_src_dir}/appender/dailyfileappender.cpp
 	${library_src_dir}/appender/fileappender.cpp
 	${library_src_dir}/appender/nullappender.cpp
 	${library_src_dir}/appender/rollingfileappender.cpp

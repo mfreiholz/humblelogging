@@ -34,6 +34,7 @@ public:
 	~FileAppender() override;
 
 	void log(const LogEvent& logEvent) override;
+	void flush() override;
 
 private:
 	std::filesystem::path _filename; // Absolute path.

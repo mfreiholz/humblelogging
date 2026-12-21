@@ -37,6 +37,7 @@ public:
 	/*
 	*/
 	void log(const LogEvent& logEvent) override;
+	void flush() override;
 
 protected:
 	/*

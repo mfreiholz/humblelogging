@@ -22,13 +22,15 @@ The `main` branch contains the latest development state.
 	- [Logging macros](#logging-macros)
 	- [Configuration](#configuration)
 	- [Pattern placeholders](#pattern-placeholders)
+	- [Appender levels and flushing](#appender-levels-and-flushing)
+	- [Asynchronous logging](#asynchronous-logging)
 	- [Custom appenders](#custom-appenders)
 - [Build & Installation](#build--installation)
 	- [Build from source](#build-from-source)
 	- [Run tests](#run-tests)
 	- [Install](#install)
 	- [Build options](#build-options)
-- [Upgrading from 4.x](#upgrading-from-4x)
+- [Upgrading](#upgrading)
 - [Benchmarks](BENCHMARK.md)
 - [Contribute & Feedback](#contribute--feedback)
 - [License](#license)
@@ -44,6 +46,10 @@ The `main` branch contains the latest development state.
 - No restriction on logger names.
 - Multiple appenders for loggers (outputs).
 - Simple API to implement custom appenders and formatters.
+- Log level and automatic flushing per appender.
+- Asynchronous logging in a background thread.
+- Timestamps with milliseconds or microseconds.
+- Type-safe `{}` formatting with C++20 `std::format()`.
 - Fast: about 30 million events per second to the NullAppender and
   3 million to a file on a single thread ([details](BENCHMARK.md)).
 
@@ -61,6 +67,17 @@ The `main` branch contains the latest development state.
 - **FileAppender**  
   Writes all log-events to a single file.
 
+- **DailyFileAppender** (since 5.1.0)  
+  Writes the events of every day to their own file:
+  `DailyFileAppender("logs/app.log", false, 7)` writes to
+  `logs/app.2026-12-21.log` and keeps the files of the last 7 days.
+  The default `0` keeps all files.
+
+- **AsyncAppender** (since 5.1.0)  
+  Wraps another appender and writes its events in a background thread,
+  so logging threads don't wait for slow outputs. See
+  [Asynchronous logging](#asynchronous-logging).
+
 - **RollingFileAppender**  
   Writes all log-events to a file which gets rolled as it reaches
   a configured size (e.g.: file.log, file.log.1, file.log.2, ...).
@@ -68,7 +85,7 @@ The `main` branch contains the latest development state.
 
 Relative file paths are resolved when the appender is created, so a later
 change of the working directory does not move the log file.
-Both file appenders reopen the file after a write error, e.g. a full disk.
+All file appenders reopen the file after a write error, e.g. a full disk.
 
 ## Built-in Formatters
 
@@ -153,6 +170,7 @@ Macro | Description
 ------|------------
 `HL_FATAL(logger, msg)` ... `HL_TRACE(logger, msg)` | Logs a message. Levels: `FATAL`, `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`.
 `HL_INFO_F(logger, "%d items", n)` | Same as above with `printf()` syntax. GCC and Clang warn about arguments that don't match the format.
+`HL_INFO_FMT(logger, "{} items", n)` | Same with the type-safe `{}` syntax of `std::format()`. Since 5.1.0, needs C++20 (`HL_HAS_STD_FORMAT` is defined if available).
 `HL_IF_DEBUG(logger)` | `true` if the logger would log on this level. Use it to skip expensive work.
 
 The message is only built if the level is enabled:
@@ -209,6 +227,8 @@ Factory::getInstance().setDefaultFormatter(std::move(fmt));
 Placeholder | Value
 ------------|------
 `%date` | Date and time, `%Y-%m-%d %H:%M:%S` by default
+`%f3` | Milliseconds, 3 digits, e.g. `%date.%f3` (since 5.1.0)
+`%f6` | Microseconds, 6 digits, e.g. `%date.%f6` (since 5.1.0)
 `%lls` | Log level, e.g. `info`
 `%name` | Logger name
 `%m` | Message
@@ -224,6 +244,47 @@ uses the syntax of `strftime()`.
 
 The default formatter is used by all appenders without their own formatter.
 Use `Appender::setFormatter()` to give a single appender its own format.
+
+## Appender levels and flushing
+
+Since 5.1.0, every appender has its own level in addition to the level of
+the logger. File appenders buffer their output and can be flushed when it
+matters:
+
+```cpp
+auto console = std::make_shared<ConsoleAppender>();
+console->setLogLevel(LogLevel::Warn);   // Only warnings and errors.
+
+auto file = std::make_shared<FileAppender>("app.log");
+file->setFlushLevel(LogLevel::Error);   // Written to disk right after errors.
+
+fac.registerAppender(console);
+fac.registerAppender(file);
+
+fac.flush();                            // Flushes all registered appenders.
+```
+
+## Asynchronous logging
+
+`AsyncAppender` (since 5.1.0) puts events into a queue, and a background
+thread passes them to the wrapped appender. Logging threads don't wait for
+the disk, which helps most with bursts of messages:
+
+```cpp
+auto file = std::make_shared<FileAppender>("app.log");
+fac.registerAppender(std::make_shared<AsyncAppender>(file));
+```
+
+- `AsyncAppender(appender, queueSize = 8192, Overflow::Block)`: while the
+  queue is full, logging threads wait (`Block`) or the events are dropped
+  (`Drop`, see `getDroppedCount()`).
+- Queued events are written when the appender is destroyed. Call
+  `flush()` or `Factory::flush()` to wait until everything is written.
+- The wrapped appender must not log through HumbleLogging itself.
+- In a child process after `fork()`, events are dropped. Create
+  `AsyncAppender`s after forking.
+- With the Windows DLL, call `Factory::getInstance().flush()` before the
+  program ends: Windows stops all threads before the DLL is unloaded.
 
 ## Custom appenders
 
@@ -314,7 +375,17 @@ All build options are CMake options and are passed with `-D`.
 > You do not need them to use the library.
 
 
-# Upgrading from 4.x
+# Upgrading
+
+## From 5.0 to 5.1
+
+- `SimpleFormatter` adds milliseconds to the time, e.g.
+  `[2026-12-21 12:00:00.042]`.
+- Code using the shared library must be recompiled. Its file name now
+  contains the version, e.g. `libhumblelogging.so.5.1`.
+- The library no longer disables the MSVC warning C4996 in your code.
+
+## From 4.x to 5.0
 
 Version 5.0.0 has breaking changes:
 

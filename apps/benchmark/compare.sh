@@ -37,6 +37,8 @@ scenarios=(
 	"File, SimpleFormatter|1000000|file 0 simple"
 	"File, PatternFormatter|1000000|file 0 pattern"
 	"Rolling file, SimpleFormatter|1000000|rfile 0 simple"
+	"Daily file, SimpleFormatter|1000000|daily 0 simple"
+	"Async file, SimpleFormatter|1000000|async 0 simple"
 )
 
 names=()
@@ -84,14 +86,19 @@ for t in "${thread_counts[@]}"; do
 		for ((r = 0; r < rounds; ++r)); do
 			for i in "${!revisions[@]}"; do
 				rm -f ./*.log*
+				# Versions without the appender of the scenario print nothing.
 				# shellcheck disable=SC2086
-				"$work/build$i/apps/benchmark/benchmark" "$t" $((events / t)) $args |
+				{ "$work/build$i/apps/benchmark/benchmark" "$t" $((events / t)) $args 2>/dev/null || true; } |
 					awk '/Throughput:/ { print $2 }' >>"$work/result.$t.$title.$i"
 			done
 		done
 		row="$title | $t"
 		for i in "${!revisions[@]}"; do
-			row+=" | $(median <"$work/result.$t.$title.$i" | awk '{ printf "%.2f", $1 / 1000000 }')"
+			if [ -s "$work/result.$t.$title.$i" ]; then
+				row+=" | $(median <"$work/result.$t.$title.$i" | awk '{ printf "%.2f", $1 / 1000000 }')"
+			else
+				row+=" | -"
+			fi
 		done
 		echo "$row"
 	done

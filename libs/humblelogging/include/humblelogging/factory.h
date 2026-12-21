@@ -77,6 +77,12 @@ public:
 	void registerAppender(std::shared_ptr<Appender> appender);
 
 	/*
+		Flushes all registered Appenders.
+		Returns after everything logged before has been written.
+	*/
+	void flush();
+
+	/*
 		Gets an existing or creates a new Logger object.
 
 		\param[in] name

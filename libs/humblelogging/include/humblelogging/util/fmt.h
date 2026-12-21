@@ -6,6 +6,17 @@
 #include <cstdio>
 #include <string>
 
+// HL_HAS_STD_FORMAT: Defined if `std::format()` is available (C++20).
+#if defined(__has_include)
+#if __has_include(<version>)
+#include <version>
+#endif
+#endif
+#if defined(__cpp_lib_format)
+#include <format>
+#define HL_HAS_STD_FORMAT
+#endif
+
 // Lets the compiler check the parameters against the format string.
 #if defined(__GNUC__)
 #define HL_PRINTF_FORMAT(fmtIndex, argsIndex) __attribute__((format(printf, fmtIndex, argsIndex)))

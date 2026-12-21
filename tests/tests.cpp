@@ -2,12 +2,19 @@
 #include "humblelogging/util/patternconfigregistry.h"
 #include "humblelogging/util/processinfo.h"
 #include "gtest/gtest.h"
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <iostream>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 #include <thread>
+#include <vector>
 #ifndef _WIN32
 #include <csignal>
 #include <sys/resource.h>
@@ -79,10 +86,12 @@ TEST(SimpleFormatter, Format)
 {
 	const LogEvent ev("name", LogLevel::Info, "msg", 42, "/path/to/file.cpp", "func");
 	const std::string s = SimpleFormatter().format(ev);
-	// Skips the timestamp "[YYYY-MM-DD hh:mm:ss]".
-	ASSERT_GT(s.length(), 21u);
+	// Skips the timestamp "[YYYY-MM-DD hh:mm:ss.mmm]".
+	ASSERT_GT(s.length(), 25u);
 	EXPECT_EQ(s[0], '[');
-	EXPECT_EQ(s.substr(20), "][name][info][pid=" + std::to_string(ev.getPid()) + "][tid=" + std::to_string(ev.getTid()) + "][file=file.cpp][line=42][func=func] msg\n");
+	EXPECT_EQ(s[20], '.');
+	EXPECT_EQ(std::stoi(s.substr(21, 3)), ev.getMicroseconds() / 1000);
+	EXPECT_EQ(s.substr(24), "][name][info][pid=" + std::to_string(ev.getPid()) + "][tid=" + std::to_string(ev.getTid()) + "][file=file.cpp][line=42][func=func] msg\n");
 }
 
 TEST(Util, PatternConfigRegistryTest)
@@ -605,5 +614,444 @@ TEST(ConsoleAppender, AutoColorsRespectNoColor)
 	else
 		unsetenv("NO_COLOR");
 	EXPECT_EQ(logToConsole(appender, LogLevel::Error, std::cout), "error msg\n");
+}
+#endif
+
+namespace
+{
+// Local time point, for tests which depend on the date.
+std::chrono::system_clock::time_point localTime(int year, int month, int day, int hour = 12, int microseconds = 0)
+{
+	std::tm tm = {};
+	tm.tm_year = year - 1900;
+	tm.tm_mon = month - 1;
+	tm.tm_mday = day;
+	tm.tm_hour = hour;
+	tm.tm_isdst = -1;
+	return std::chrono::system_clock::from_time_t(std::mktime(&tm)) + std::chrono::microseconds(microseconds);
+}
+
+LogEvent event(const std::string& message, int level = LogLevel::Info,
+	std::chrono::system_clock::time_point time = std::chrono::system_clock::now())
+{
+	return LogEvent("test", level, message, 1, "file.cpp", "func", time);
+}
+
+std::string readFile(const std::filesystem::path& path)
+{
+	std::stringstream content;
+	content << std::ifstream(path).rdbuf();
+	return content.str();
+}
+
+// Records messages and calls of `flush()`.
+class RecordingAppender : public Appender
+{
+public:
+	void log(const LogEvent& logEvent) override
+	{
+		std::lock_guard lock(_mutex);
+		messages.push_back(_formatter->format(logEvent));
+	}
+	void flush() override
+	{
+		std::lock_guard lock(_mutex);
+		++flushes;
+	}
+	std::vector<std::string> getMessages() const
+	{
+		std::lock_guard lock(_mutex);
+		return messages;
+	}
+	int getFlushes() const
+	{
+		std::lock_guard lock(_mutex);
+		return flushes;
+	}
+
+private:
+	std::vector<std::string> messages;
+	int flushes = 0;
+};
+
+// Blocks in `log()` until `open()` is called.
+class GateAppender : public RecordingAppender
+{
+public:
+	void log(const LogEvent& logEvent) override
+	{
+		{
+			std::unique_lock lock(_gateMutex);
+			_gate.wait(lock, [this]() { return _open; });
+		}
+		RecordingAppender::log(logEvent);
+	}
+	void open()
+	{
+		std::lock_guard lock(_gateMutex);
+		_open = true;
+		_gate.notify_all();
+	}
+
+private:
+	std::mutex _gateMutex;
+	std::condition_variable _gate;
+	bool _open = false;
+};
+
+std::shared_ptr<RecordingAppender> recordMessages()
+{
+	auto appender = std::make_shared<RecordingAppender>();
+	appender->setFormatter(std::make_unique<PatternFormatter>("%m"));
+	return appender;
+}
+} // namespace
+
+// ---- Timestamps
+
+TEST(LogEvent, Microseconds)
+{
+	const auto time = localTime(2026, 12, 21, 12, 7042);
+	const LogEvent ev = event("msg", LogLevel::Info, time);
+	EXPECT_EQ(ev.getTime(), std::chrono::system_clock::to_time_t(localTime(2026, 12, 21)));
+	EXPECT_EQ(ev.getMicroseconds(), 7042);
+
+	EXPECT_EQ(PatternFormatter("%date.%f3|%f6", "%H:%M:%S").format(ev), "12:00:00.007|007042");
+	EXPECT_EQ(PatternFormatter("%f3", "").format(event("x", LogLevel::Info, localTime(2026, 12, 21, 12, 999999))), "999");
+	EXPECT_EQ(PatternFormatter("%f6", "").format(event("x", LogLevel::Info, localTime(2026, 12, 21, 12, 0))), "000000");
+}
+
+TEST(LogEvent, Copy)
+{
+	const LogEvent ev = event("msg", LogLevel::Warn, localTime(2026, 12, 21, 12, 5));
+	const LogEvent copy(ev);
+	EXPECT_EQ(copy.getMessage(), "msg");
+	EXPECT_EQ(copy.getLogLevel(), LogLevel::Warn);
+	EXPECT_EQ(copy.getTime(), ev.getTime());
+	EXPECT_EQ(copy.getMicroseconds(), 5);
+	EXPECT_EQ(copy.getTid(), ev.getTid());
+}
+
+// ---- Level per appender
+
+TEST(Appender, LogLevel)
+{
+	auto& fac = Factory::getInstance();
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::All));
+	auto all = recordMessages();
+	auto warn = recordMessages();
+	warn->setLogLevel(LogLevel::Warn);
+	EXPECT_EQ(warn->getLogLevel(), LogLevel::Warn);
+	EXPECT_EQ(all->getLogLevel(), LogLevel::All);
+	fac.registerAppender(all);
+	fac.registerAppender(warn);
+
+	auto l = fac.getLogger("AppenderLogLevel");
+	HL_DEBUG(l, "debug");
+	HL_WARN(l, "warn");
+	HL_ERROR(l, "error");
+	EXPECT_EQ(all->getMessages(), (std::vector<std::string>{"debug", "warn", "error"}));
+	EXPECT_EQ(warn->getMessages(), (std::vector<std::string>{"warn", "error"}));
+
+	// `log()` itself doesn't check the level.
+	warn->log(event("direct", LogLevel::Trace));
+	EXPECT_EQ(warn->getMessages().back(), "direct");
+}
+
+// ---- Flush
+
+TEST(Appender, FlushLevel)
+{
+	auto appender = recordMessages();
+	EXPECT_EQ(appender->getFlushLevel(), LogLevel::Off);
+	appender->append(event("fatal", LogLevel::Fatal));
+	EXPECT_EQ(appender->getFlushes(), 0);
+
+	appender->setFlushLevel(LogLevel::Error);
+	appender->append(event("info", LogLevel::Info));
+	EXPECT_EQ(appender->getFlushes(), 0);
+	appender->append(event("error", LogLevel::Error));
+	EXPECT_EQ(appender->getFlushes(), 1);
+	appender->append(event("fatal", LogLevel::Fatal));
+	EXPECT_EQ(appender->getFlushes(), 2);
+
+	// Ignored events are not flushed.
+	appender->setLogLevel(LogLevel::Off);
+	appender->append(event("fatal", LogLevel::Fatal));
+	EXPECT_EQ(appender->getFlushes(), 2);
+	EXPECT_EQ(appender->getMessages().size(), 4u);
+}
+
+TEST(Factory, Flush)
+{
+	auto& fac = Factory::getInstance();
+	auto appender = recordMessages();
+	fac.registerAppender(appender);
+	fac.flush();
+	EXPECT_EQ(appender->getFlushes(), 1);
+}
+
+TEST(FileAppender, Flush)
+{
+	const auto path = std::filesystem::temp_directory_path() / ("humblelogging_flush_" + std::to_string(ProcessInfo::getProcessID()) + ".log");
+	std::filesystem::remove(path);
+	{
+		FileAppender appender(path.string());
+		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
+		appender.log(event("first"));
+		appender.flush();
+		EXPECT_EQ(readFile(path), "first\n");
+
+		appender.setFlushLevel(LogLevel::Warn);
+		appender.append(event("warn", LogLevel::Warn));
+		EXPECT_EQ(readFile(path), "first\nwarn\n");
+	}
+	std::filesystem::remove(path);
+}
+
+// ---- Daily files
+
+TEST(DailyFileAppender, FilePath)
+{
+	const auto dir = std::filesystem::temp_directory_path();
+	EXPECT_EQ(DailyFileAppender((dir / "app.log").string()).getFilePath("2026-12-21"), dir / "app.2026-12-21.log");
+	EXPECT_EQ(DailyFileAppender((dir / "app").string()).getFilePath("2026-12-21"), dir / "app.2026-12-21");
+}
+
+TEST(DailyFileAppender, WritesFilePerDay)
+{
+	const auto dir = std::filesystem::temp_directory_path() / ("humblelogging_daily_" + std::to_string(ProcessInfo::getProcessID()));
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directory(dir);
+	// Files which must never be deleted.
+	for (const char* name : {"app.2026-01-01.txt", "other.2026-01-01.log", "app.notadate.log", "app.2026-1-01.log"})
+		std::ofstream(dir / name) << "keep";
+	std::ofstream(dir / "app.2026-01-01.log") << "old\n";
+	{
+		DailyFileAppender appender((dir / "app.log").string(), false, 2);
+		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
+		appender.log(event("day 1", LogLevel::Info, localTime(2026, 12, 20, 23)));
+		appender.log(event("day 2", LogLevel::Info, localTime(2026, 12, 21, 0)));
+		// Late event of another thread.
+		appender.log(event("day 1 late", LogLevel::Info, localTime(2026, 12, 20, 23)));
+		appender.log(event("day 2 again", LogLevel::Info, localTime(2026, 12, 21, 1)));
+		appender.flush();
+		EXPECT_EQ(readFile(dir / "app.2026-12-20.log"), "day 1\nday 1 late\n");
+		EXPECT_EQ(readFile(dir / "app.2026-12-21.log"), "day 2\nday 2 again\n");
+
+		appender.log(event("day 3", LogLevel::Info, localTime(2026, 12, 22)));
+	}
+	// Keeps 2 files: the current one and the newest older one.
+	EXPECT_EQ(readFile(dir / "app.2026-12-22.log"), "day 3\n");
+	EXPECT_TRUE(std::filesystem::exists(dir / "app.2026-12-21.log"));
+	EXPECT_FALSE(std::filesystem::exists(dir / "app.2026-12-20.log"));
+	EXPECT_FALSE(std::filesystem::exists(dir / "app.2026-01-01.log"));
+	for (const char* name : {"app.2026-01-01.txt", "other.2026-01-01.log", "app.notadate.log", "app.2026-1-01.log"})
+		EXPECT_TRUE(std::filesystem::exists(dir / name)) << name;
+
+	// Restart on the same day: appends.
+	{
+		DailyFileAppender appender((dir / "app.log").string(), true, 2);
+		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
+		appender.log(event("day 3 restart", LogLevel::Info, localTime(2026, 12, 22, 13)));
+	}
+	EXPECT_EQ(readFile(dir / "app.2026-12-22.log"), "day 3\nday 3 restart\n");
+	std::filesystem::remove_all(dir);
+}
+
+TEST(DailyFileAppender, KeepsAllFilesByDefault)
+{
+	const auto dir = std::filesystem::temp_directory_path() / ("humblelogging_daily_all_" + std::to_string(ProcessInfo::getProcessID()));
+	std::filesystem::remove_all(dir);
+	std::filesystem::create_directory(dir);
+	{
+		DailyFileAppender appender((dir / "app.log").string());
+		for (int day = 1; day <= 5; ++day)
+			appender.log(event("x", LogLevel::Info, localTime(2026, 12, day)));
+	}
+	size_t files = 0;
+	for (const auto& entry : std::filesystem::directory_iterator(dir))
+		files += entry.is_regular_file() ? 1 : 0;
+	EXPECT_EQ(files, 5u);
+	std::filesystem::remove_all(dir);
+}
+
+// ---- Async
+
+TEST(AsyncAppender, WritesAllInOrder)
+{
+	auto inner = recordMessages();
+	{
+		AsyncAppender async(inner, 16);
+		for (int i = 0; i < 1000; ++i)
+			async.append(event(std::to_string(i)));
+		async.flush();
+		const auto messages = inner->getMessages();
+		ASSERT_EQ(messages.size(), 1000u);
+		for (int i = 0; i < 1000; ++i)
+			ASSERT_EQ(messages[i], std::to_string(i));
+		EXPECT_EQ(inner->getFlushes(), 1);
+		EXPECT_EQ(async.getDroppedCount(), 0u);
+	}
+}
+
+TEST(AsyncAppender, ManyThreads)
+{
+	auto& fac = Factory::getInstance();
+	fac.setConfiguration(std::make_unique<Configuration>(LogLevel::All));
+	auto inner = recordMessages();
+	auto async = std::make_shared<AsyncAppender>(inner, 64);
+	fac.registerAppender(async);
+	auto l = fac.getLogger("AsyncManyThreads");
+
+	std::vector<std::thread> threads;
+	for (int t = 0; t < 4; ++t)
+		threads.emplace_back([l, t]() {
+			for (int i = 0; i < 2000; ++i)
+				HL_INFO(l, std::to_string(t));
+		});
+	for (auto& thread : threads)
+		thread.join();
+	fac.flush();
+
+	const auto messages = inner->getMessages();
+	ASSERT_EQ(messages.size(), 8000u);
+	for (int t = 0; t < 4; ++t)
+		EXPECT_EQ(std::count(messages.begin(), messages.end(), std::to_string(t)), 2000);
+}
+
+TEST(AsyncAppender, DestructorWritesQueue)
+{
+	auto inner = std::make_shared<GateAppender>();
+	inner->setFormatter(std::make_unique<PatternFormatter>("%m"));
+	{
+		AsyncAppender async(inner, 100);
+		for (int i = 0; i < 50; ++i)
+			async.append(event("x"));
+		inner->open();
+	}
+	EXPECT_EQ(inner->getMessages().size(), 50u);
+	EXPECT_GE(inner->getFlushes(), 1);
+}
+
+TEST(AsyncAppender, Drop)
+{
+	auto inner = std::make_shared<GateAppender>();
+	inner->setFormatter(std::make_unique<PatternFormatter>("%m"));
+	AsyncAppender async(inner, 4, AsyncAppender::Overflow::Drop);
+	for (int i = 0; i < 100; ++i)
+		async.append(event(std::to_string(i)));
+	// One batch may be taken by the background thread, everything else waits
+	// in a queue of 4 events.
+	EXPECT_GE(async.getDroppedCount(), 92u);
+	inner->open();
+	async.flush();
+	EXPECT_EQ(inner->getMessages().size() + async.getDroppedCount(), 100u);
+	EXPECT_EQ(inner->getMessages().front(), "0");
+}
+
+TEST(AsyncAppender, BlockWaitsForSpace)
+{
+	auto inner = std::make_shared<GateAppender>();
+	inner->setFormatter(std::make_unique<PatternFormatter>("%m"));
+	AsyncAppender async(inner, 4, AsyncAppender::Overflow::Block);
+	std::atomic<int> logged{0};
+	std::thread producer([&]() {
+		for (int i = 0; i < 100; ++i)
+		{
+			async.append(event(std::to_string(i)));
+			++logged;
+		}
+	});
+	std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	EXPECT_LT(logged.load(), 100);
+	inner->open();
+	producer.join();
+	async.flush();
+	EXPECT_EQ(inner->getMessages().size(), 100u);
+	EXPECT_EQ(async.getDroppedCount(), 0u);
+}
+
+TEST(AsyncAppender, Formatters)
+{
+	auto inner = std::make_shared<RecordingAppender>();
+	auto async = std::make_shared<AsyncAppender>(inner);
+
+	// Default formatter of the Factory.
+	auto& fac = Factory::getInstance();
+	fac.setDefaultFormatter(std::make_unique<PatternFormatter>("default %m"));
+	fac.registerAppender(async);
+	async->append(event("a"));
+	async->flush();
+	EXPECT_EQ(inner->getMessages().back(), "default a");
+
+	// Own formatter.
+	async->setFormatter(std::make_unique<PatternFormatter>("own %m"));
+	async->append(event("b"));
+	async->flush();
+	EXPECT_EQ(inner->getMessages().back(), "own b");
+	fac.setDefaultFormatter(std::make_unique<SimpleFormatter>());
+}
+
+TEST(AsyncAppender, LevelsOfBothAppenders)
+{
+	auto inner = recordMessages();
+	inner->setLogLevel(LogLevel::Info);
+	inner->setFlushLevel(LogLevel::Error);
+	AsyncAppender async(inner);
+	async.setLogLevel(LogLevel::Warn);
+	for (int level : {LogLevel::Trace, LogLevel::Info, LogLevel::Warn, LogLevel::Error})
+		async.append(event(LogLevel::resolveLogLevel(level), level));
+	async.flush();
+	EXPECT_EQ(inner->getMessages(), (std::vector<std::string>{"warn", "error"}));
+	// One flush after "error", one by `flush()`.
+	EXPECT_EQ(inner->getFlushes(), 2);
+}
+
+TEST(AsyncAppender, ExceptionsAreDropped)
+{
+	class Throwing : public Appender
+	{
+	public:
+		void log(const LogEvent& e) override
+		{
+			if (e.getMessage() == "throw")
+				throw std::runtime_error("failed");
+			++count;
+		}
+		std::atomic<int> count{0};
+	};
+	auto inner = std::make_shared<Throwing>();
+	AsyncAppender async(inner);
+	async.append(event("ok"));
+	async.append(event("throw"));
+	async.append(event("ok"));
+	async.flush();
+	EXPECT_EQ(inner->count.load(), 2);
+	EXPECT_EQ(async.getDroppedCount(), 1u);
+}
+
+#ifndef _WIN32
+TEST(AsyncAppender, ForkedChild)
+{
+	auto inner = recordMessages();
+	auto async = std::make_unique<AsyncAppender>(inner);
+	async->append(event("parent"));
+	const pid_t pid = fork();
+	ASSERT_GE(pid, 0);
+	if (pid == 0)
+	{
+		alarm(10); // Fails instead of hanging forever.
+		async->append(event("child"));
+		async->flush();
+		const bool dropped = async->getDroppedCount() == 1;
+		async.reset();
+		_exit(dropped ? 0 : 1);
+	}
+	int status = 0;
+	ASSERT_EQ(waitpid(pid, &status, 0), pid);
+	EXPECT_TRUE(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	async->flush();
+	EXPECT_EQ(inner->getMessages(), (std::vector<std::string>{"parent"}));
 }
 #endif

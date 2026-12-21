@@ -2,7 +2,9 @@
 #define HUMBLELOGGING_HEADER_API
 
 #include "humblelogging/appender.h"
+#include "humblelogging/appender/asyncappender.h"
 #include "humblelogging/appender/consoleappender.h"
+#include "humblelogging/appender/dailyfileappender.h"
 #include "humblelogging/appender/fileappender.h"
 #include "humblelogging/appender/nullappender.h"
 #include "humblelogging/appender/rollingfileappender.h"
@@ -61,6 +63,18 @@
 #define HL_INFO_F(L, ...) HUMBLE_LOG_FMT(L, HL_NS::LogLevel::Info, __VA_ARGS__)
 #define HL_DEBUG_F(L, ...) HUMBLE_LOG_FMT(L, HL_NS::LogLevel::Debug, __VA_ARGS__)
 #define HL_TRACE_F(L, ...) HUMBLE_LOG_FMT(L, HL_NS::LogLevel::Trace, __VA_ARGS__)
+
+// Same as above with the type-safe syntax of `std::format()`, e.g.
+// HL_INFO_FMT(logger, "{} items", n). Requires C++20.
+#ifdef HL_HAS_STD_FORMAT
+#define HUMBLE_LOG_STDFORMAT(L, LL, ...) HUMBLE_LOG(L, std::format(__VA_ARGS__), LL)
+#define HL_FATAL_FMT(L, ...) HUMBLE_LOG_STDFORMAT(L, HL_NS::LogLevel::Fatal, __VA_ARGS__)
+#define HL_ERROR_FMT(L, ...) HUMBLE_LOG_STDFORMAT(L, HL_NS::LogLevel::Error, __VA_ARGS__)
+#define HL_WARN_FMT(L, ...) HUMBLE_LOG_STDFORMAT(L, HL_NS::LogLevel::Warn, __VA_ARGS__)
+#define HL_INFO_FMT(L, ...) HUMBLE_LOG_STDFORMAT(L, HL_NS::LogLevel::Info, __VA_ARGS__)
+#define HL_DEBUG_FMT(L, ...) HUMBLE_LOG_STDFORMAT(L, HL_NS::LogLevel::Debug, __VA_ARGS__)
+#define HL_TRACE_FMT(L, ...) HUMBLE_LOG_STDFORMAT(L, HL_NS::LogLevel::Trace, __VA_ARGS__)
+#endif
 
 #define HL_IF_FATAL(L) L->wouldLog(HL_NS::LogLevel::Fatal)
 #define HL_IF_ERROR(L) L->wouldLog(HL_NS::LogLevel::Error)

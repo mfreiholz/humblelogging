@@ -69,7 +69,7 @@ Logger& Logger::log(const LogEvent& logEvent)
 	//if (_level >= logEvent.getLogLevel()) {
 	for (auto i = _appenders.begin(), e = _appenders.end(); i != e; ++i)
 	{
-		(*i)->log(logEvent);
+		(*i)->append(logEvent);
 	}
 	//}
 	return (*this);
