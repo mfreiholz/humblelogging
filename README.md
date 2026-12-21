@@ -7,7 +7,7 @@ It aims to be extensible, easy to understand and as fast as possible.
 
 [![CI](https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mfreiholz/humblelogging/actions/workflows/ci.yml)
 
-__For production, use a release tag such as `v5.0.0`.__
+__For production, use a release tag such as `v5.1.0`.__
 The `main` branch contains the latest development state.
 
 # Documentation
@@ -110,12 +110,12 @@ include(FetchContent)
 FetchContent_Declare(
 	humblelogging
 	GIT_REPOSITORY https://github.com/mfreiholz/humblelogging.git
-	GIT_TAG v5.0.0
+	GIT_TAG v5.1.0
 )
 set(BuildApps OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(humblelogging)
 
-target_link_libraries(myapp PRIVATE humblelogging)
+target_link_libraries(myapp PRIVATE humblelogging::humblelogging)
 ```
 
 Or with a copy of the sources, e.g. as a git submodule:
@@ -124,7 +124,7 @@ Or with a copy of the sources, e.g. as a git submodule:
 set(BuildApps OFF)
 add_subdirectory(thirdparty/humblelogging)
 
-target_link_libraries(myapp PRIVATE humblelogging)
+target_link_libraries(myapp PRIVATE humblelogging::humblelogging)
 ```
 
 Or after [installing](#install) it (since 5.1.0):
@@ -324,7 +324,7 @@ as static and shared library.
 ```bash
 git clone https://github.com/mfreiholz/humblelogging.git
 cd humblelogging
-git checkout v5.0.0
+git checkout v5.1.0
 ```
 
 ```bash
