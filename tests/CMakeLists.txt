@@ -1,7 +1,9 @@
 add_executable(
 	tests
 	tests.cpp
+	minlevel.cpp
 )
+set_source_files_properties(minlevel.cpp PROPERTIES COMPILE_DEFINITIONS HL_MIN_LEVEL=HL_LEVEL_INFO)
 target_link_libraries(
 	tests
 	PRIVATE humblelogging

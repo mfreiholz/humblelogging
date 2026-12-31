@@ -10,7 +10,7 @@ FileAppender::FileAppender(const std::string& filename, bool immediate)
 	, _stream()
 	, _immediate(immediate)
 {
-	_stream.open(_filename, std::ios::out | std::ios::app);
+	openLogFile(_stream, _filename, std::ios::out | std::ios::app);
 }
 
 FileAppender::~FileAppender()
@@ -32,7 +32,7 @@ void FileAppender::log(const LogEvent& logEvent)
 	{
 		_stream.close();
 		_stream.clear();
-		_stream.open(_filename, std::ios::out | std::ios::app);
+		openLogFile(_stream, _filename, std::ios::out | std::ios::app);
 	}
 
 	if (_stream.is_open())

@@ -1055,3 +1055,43 @@ TEST(AsyncAppender, ForkedChild)
 	EXPECT_EQ(inner->getMessages(), (std::vector<std::string>{"parent"}));
 }
 #endif
+
+// ---- Missing folders
+
+TEST(FileAppenders, CreateMissingFolders)
+{
+	const auto dir = std::filesystem::temp_directory_path() / ("humblelogging_folders_" + std::to_string(ProcessInfo::getProcessID()));
+	std::filesystem::remove_all(dir);
+	{
+		FileAppender file((dir / "a" / "file.log").string(), true);
+		RollingFileAppender rolling((dir / "b" / "c" / "rolling.log").string(), true);
+		DailyFileAppender daily((dir / "d" / "daily.log").string(), true);
+		const LogEvent ev = event("x", LogLevel::Info, localTime(2026, 12, 31));
+		file.log(ev);
+		rolling.log(ev);
+		daily.log(ev);
+	}
+	EXPECT_TRUE(std::filesystem::exists(dir / "a" / "file.log"));
+	EXPECT_TRUE(std::filesystem::exists(dir / "b" / "c" / "rolling.log"));
+	EXPECT_TRUE(std::filesystem::exists(dir / "d" / "daily.2026-12-31.log"));
+	std::filesystem::remove_all(dir);
+}
+
+TEST(DailyFileAppender, RecreatesDeletedFolder)
+{
+	const auto dir = std::filesystem::temp_directory_path() / ("humblelogging_refolder_" + std::to_string(ProcessInfo::getProcessID()));
+	std::filesystem::remove_all(dir);
+	{
+		DailyFileAppender appender((dir / "sub" / "app.log").string(), true);
+		appender.setFormatter(std::make_unique<PatternFormatter>("%m\n"));
+		appender.log(event("day 1", LogLevel::Info, localTime(2026, 12, 30)));
+		ASSERT_EQ(readFile(dir / "sub" / "app.2026-12-30.log"), "day 1\n");
+
+		// E.g. deleted by a cleanup job while the program runs.
+		appender.flush();
+		std::filesystem::remove_all(dir);
+		appender.log(event("day 2", LogLevel::Info, localTime(2026, 12, 31)));
+	}
+	EXPECT_EQ(readFile(dir / "sub" / "app.2026-12-31.log"), "day 2\n");
+	std::filesystem::remove_all(dir);
+}

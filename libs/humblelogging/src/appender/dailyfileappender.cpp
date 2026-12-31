@@ -101,7 +101,7 @@ void DailyFileAppender::open(const std::string& date)
 		_stream.close();
 	}
 	_stream.clear();
-	_stream.open(getFilePath(date), std::ios::out | std::ios::app);
+	openLogFile(_stream, getFilePath(date), std::ios::out | std::ios::app);
 	_date = date;
 }
 

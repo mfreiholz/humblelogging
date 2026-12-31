@@ -48,7 +48,7 @@ bool RollingFileAppender::roll()
 	}
 	if (!_stream.is_open())
 	{
-		_stream.open(_filename, std::ios::out | std::ios::app | std::ios::ate);
+		openLogFile(_stream, _filename, std::ios::out | std::ios::app | std::ios::ate);
 		if (!_stream.is_open())
 		{
 			return false;
@@ -99,7 +99,7 @@ bool RollingFileAppender::roll()
 		reopenMode = std::ios::out | std::ios::trunc;
 	}
 
-	_stream.open(_filename, reopenMode);
+	openLogFile(_stream, _filename, reopenMode);
 	return _stream.is_open();
 }
 

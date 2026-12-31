@@ -84,7 +84,8 @@ The `main` branch contains the latest development state.
   The file's size and the number of files can be configured.
 
 Relative file paths are resolved when the appender is created, so a later
-change of the working directory does not move the log file.
+change of the working directory does not move the log file. Missing folders
+are created (since 5.1.1).
 All file appenders reopen the file after a write error, e.g. a full disk.
 
 ## Built-in Formatters
@@ -181,6 +182,18 @@ HL_DEBUG(logger, "Loaded " + std::to_string(items.size()) + " items");
 if (HL_IF_TRACE(logger))
 	HL_TRACE(logger, dumpState());
 ```
+
+To remove less important levels from the program entirely, define
+`HL_MIN_LEVEL` when compiling (since 5.1.1). Their log statements cost
+nothing, and `HL_IF_*` returns `false` for them:
+
+```cmake
+# Removes all HL_DEBUG and HL_TRACE calls.
+target_compile_definitions(myapp PRIVATE HL_MIN_LEVEL=HL_LEVEL_INFO)
+```
+
+Values: `HL_LEVEL_OFF`, `HL_LEVEL_FATAL`, `HL_LEVEL_ERROR`, `HL_LEVEL_WARN`,
+`HL_LEVEL_INFO`, `HL_LEVEL_DEBUG`, `HL_LEVEL_TRACE`, `HL_LEVEL_ALL` (default).
 
 ## Configuration
 
