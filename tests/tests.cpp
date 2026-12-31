@@ -1077,6 +1077,8 @@ TEST(FileAppenders, CreateMissingFolders)
 	std::filesystem::remove_all(dir);
 }
 
+#ifndef _WIN32
+// Windows can't delete folders with open files, so this can't happen there.
 TEST(DailyFileAppender, RecreatesDeletedFolder)
 {
 	const auto dir = std::filesystem::temp_directory_path() / ("humblelogging_refolder_" + std::to_string(ProcessInfo::getProcessID()));
@@ -1095,3 +1097,4 @@ TEST(DailyFileAppender, RecreatesDeletedFolder)
 	EXPECT_EQ(readFile(dir / "sub" / "app.2026-12-31.log"), "day 2\n");
 	std::filesystem::remove_all(dir);
 }
+#endif
